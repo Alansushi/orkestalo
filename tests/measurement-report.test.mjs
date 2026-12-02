@@ -146,3 +146,15 @@ test('daily maintenance runs at 9 AM Mexico City so the Monday report is on time
   const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
   assert.equal(config.crons.find(cron=>cron.path==='/api/measurement-maintenance')?.schedule,'0 15 * * *');
 });
+
+test('rejected events are reported as a data-quality notice per site without exposing any payload', () => {
+  const sites = [{ id: 'ana', name: 'Dra. Ana', slug: 'dra-ana-mora' }, { id: 'fer', name: 'Dra. Fer', slug: 'dra-fernanda-suaste' }];
+  const rows = [{ site_id: 'ana', day: '2026-11-30', visits: 5, contact_clicks: 1, form_submits: 0 }];
+  const rejections = [{ site_id: 'ana', reason: 'invalid_payload', total: 4 }, { site_id: 'ana', reason: 'not_authorized', total: 1 }, { site_id: 'fer', reason: 'invalid_payload', total: 0 }, { site_id: 'otro', reason: 'invalid_payload', total: 9 }];
+  const report = buildWeeklyReport({ label: '30 de noviembre al 6 de diciembre de 2026' }, sites, rows, [], [], [], [], rejections);
+  assert.deepEqual(report.quality.map(x => [x.site, x.provider]), [['Dra. Ana', 'Medición']]);
+  assert.match(report.quality[0].detail, /4 con datos no válidos y 1 de un sitio u origen no autorizado/);
+  assert.match(weeklyReportText(report), /Dra\. Ana · Medición: El servidor rechazó/);
+  assert.equal(buildWeeklyReport({ label: 'x' }, sites, rows, [], [], [], [], []).quality.length, 0);
+  assert.equal(buildWeeklyReport({ label: 'x' }, sites, rows, [], [], [], []).quality.length, 0);
+});

@@ -34,3 +34,20 @@ El esquema y panel admiten también datos diarios de Google Ads, Meta Ads y Sear
 Validar en los dos sitios: UTM atribuido al sitio correcto, repetición de una conversión contada una vez, aislamiento de contactos, rechazo de datos clínicos y navegación usable si falla la medición. Contrastar totales diarios con las plataformas y revisar mensualmente costo y tiempo operativo.
 
 La oferta es una cuota base por sitio que incluya medición, panel, mantenimiento e informe con recomendaciones; un nivel adicional cubre gestión activa de campañas. La inversión publicitaria y la configuración inicial se cotizan aparte. Fijar precios después del piloto: infraestructura y conectores compartidos ÷ sitios activos + tiempo mensual por sitio + margen.
+
+## Calidad de los datos (diciembre de 2026)
+
+Cambios que hacen que los reportes por cliente sean confiables. La migración `20261202150000_measurement_quality.sql` es aditiva.
+
+**Orden de despliegue:** 1) aplicar la migración al proyecto Supabase de Orkéstalo, 2) publicar el servidor (`api/` y `src/server/`) y el colector (van en el mismo despliegue), 3) publicar los avisos de privacidad de cada sitio. Si el servidor se publica antes que la migración, los inserts con `device`, `country` o `is_test` fallan y se pierden eventos.
+
+- **Dispositivo y país, gruesos.** El colector envía `device` (`mobile` menor a 640 px, `tablet` menor a 960 px, `desktop`), con los mismos cortes que GRAFIK. El servidor guarda `country` como código de dos letras tomado de `x-vercel-ip-country`; nunca guarda IP ni user-agent.
+- **Ubicación del clic sin cambiar los sitios.** Si el enlace no trae `data-measure-label` válido, el colector deduce `floating` (posición fija), `form`, `footer`, `nav`, la sección que lo contiene o `hero` (primera pantalla de la página); si no, `other`. `agenda_click` ahora guarda esa ubicación en lugar de `booking` fijo. Los clics de mapa (`channel=map`) y de `api.whatsapp.com/send` se registran en todos los sitios. Los clics de mapa cuentan dentro de `contact_clicks`, igual que en CAMI.
+- **Secciones.** Una sección cuenta como vista al ver la mitad de ella o media pantalla de ella; antes las secciones de más de dos pantallas de alto (como «servicios» en móvil) nunca se registraban. Las etiquetas ahora distinguen `why`, `how`, `testimonials`, `credentials` y `products`; el histórico conserva `about`.
+- **Fuentes.** Se reconocen ChatGPT, Perplexity, Gemini, Copilot, Claude, YouTube, LinkedIn, X, DuckDuckGo, Yahoo y Linktree tanto en `utm_source` (por ejemplo `chatgpt.com`) como en el referente. Un salto entre páginas del mismo sitio ya no cuenta como `other`. Gemini se distingue de Google.
+- **Pruebas internas.** Un navegador automatizado, una campaña `utm_campaign=qa_*` o la marca local `?orkesta_test=1` (se quita con `?orkesta_test=0`) envían `test`, que se guarda como `is_test`. Todas las vistas `measurement_*` excluyen esas filas. Para auditorías usar siempre una campaña `qa_`.
+- **Rechazos.** `measurement_rejections` cuenta, por sitio, día y motivo (`invalid_payload`, `not_authorized`), los lotes que el servidor descartó. No guarda el contenido. El reporte semanal los muestra en «Calidad de datos». Es necesario porque el plan Hobby de Vercel conserva los logs solo 1 hora.
+- **Vistas nuevas** para los reportes: `measurement_device_daily`, `measurement_country_daily` y `measurement_conversion_daily` (total y atribuidas).
+- **Conversiones sin atribución (desactivado por defecto).** Hoy el servidor descarta un pago o cita si la reserva no vino de una visita con analítica aceptada. Con `MEASUREMENT_COUNT_UNATTRIBUTED=1` se guarda también el total real, con la clave HMAC y la fecha, sin atribuirlo a una visita. Es una decisión de privacidad de cada cliente: activarla solo tras revisarla.
+
+Pendiente fuera del código: configurar `GOOGLE_PERFORMANCE_API_KEY` en el proyecto `orkestalo` de Vercel. Sin ella PageSpeed responde HTTP 429 y CrUX «Sin clave API», y los reportes no tienen datos de rendimiento.
