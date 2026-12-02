@@ -26,7 +26,8 @@ test('executive report compares only comparable sites and separates CAMI drafts 
   assert.doesNotMatch(html, /New <Site>/);
   assert.match(html, /google/);
   assert.match(html, /100 %/);
-  assert.match(html, /4 clics para abrir un canal \(\+100 %/);
+  assert.match(html, /<strong>4<\/strong> clics para abrir un canal/);
+  assert.match(html, /\+100 % vs\. octubre/);
   assert.match(html, /#dbff77/);
   assert.match(html, /#17181c/);
 });
@@ -48,7 +49,8 @@ test('verified results count conversion events in the report month, including a 
 test('CAMI card shows verified outcomes separately from prepared drafts', () => {
   const report=buildMonthlyReport(monthlyPeriod(new Date('2026-12-01T13:00:00Z')),[{id:'cami',slug:'engranes-cami',name:'CAMI'}],[{site_id:'cami',visits:3,form_submits:2}],[],[],[{site_id:'cami',event:'booking_created',key:'one'}],[]);
   const html=monthlyReportHtml(report);
-  assert.equal((html.match(/Resultados verificados:/g)||[]).length,2);
+  assert.match(html, /Resultados verificados<\/td>/);
+  assert.match(html, /Resultados verificados: 1 reservas/);
   assert.match(html,/borradores y clics no confirman solicitudes recibidas/);
 });
 
