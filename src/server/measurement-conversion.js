@@ -7,7 +7,8 @@ const KEYS = new Set(['site','reference','booking_key','event','key']);
 export function validateConversion(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !KEYS.has(k))) return null;
   if (!/^[a-z0-9-]{3,60}$/.test(input.site || '') || !EVENTS.has(input.event) || !/^[a-f0-9]{64}$/i.test(input.key || '')) return null;
-  if (input.event === 'booking_created' ? !UUID.test(input.reference || '') || input.booking_key != null : !/^[a-f0-9]{64}$/i.test(input.booking_key || '') || input.reference != null) return null;
+  // Sin referencia (visitante que no aceptó analítica) la reserva solo se cuenta si MEASUREMENT_COUNT_UNATTRIBUTED=1; el manejador lo decide.
+  if (input.event === 'booking_created' ? (input.reference != null && !UUID.test(input.reference)) || input.booking_key != null : !/^[a-f0-9]{64}$/i.test(input.booking_key || '') || input.reference != null) return null;
   return input;
 }
 

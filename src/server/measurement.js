@@ -2,10 +2,11 @@ import { db } from './commerce.js';
 
 const NAMES = new Set(['page_view', 'section_view', 'contact_click', 'agenda_click', 'form_start', 'form_submit', 'site_error']);
 const CAMI_NAMES = new Set(['page_view', 'section_view', 'contact_click', 'form_start', 'form_error', 'quote_draft', 'product_interest', 'faq_open']);
-const CHANNELS = new Set(['whatsapp', 'phone', 'email', 'form']);
-const LABELS = new Set(['hero', 'nav', 'services', 'about', 'faq', 'booking', 'contact', 'footer', 'form', 'other']);
+const CHANNELS = new Set(['whatsapp', 'phone', 'email', 'form', 'map']);
+const DEVICES = new Set(['mobile', 'tablet', 'desktop']);
+const LABELS = new Set(['hero', 'nav', 'services', 'about', 'faq', 'booking', 'contact', 'footer', 'form', 'other', 'floating', 'why', 'how', 'testimonials', 'credentials', 'products']);
 const INPUT_KEYS = new Set(['site', 'events']);
-const EVENT_KEYS = new Set(['id', 'session', 'name', 'path', 'label', 'channel', 'utm_source', 'utm_medium', 'utm_campaign', 'referrer_host', 'attribution_ref', 'page_order']);
+const EVENT_KEYS = new Set(['id', 'session', 'name', 'path', 'label', 'channel', 'utm_source', 'utm_medium', 'utm_campaign', 'referrer_host', 'attribution_ref', 'page_order', 'device', 'test']);
 const ROUTES = new Set(['/','/servicios','/preguntas-frecuentes','/buen-fin-mercado-pago','/aviso-de-privacidad','/politica-de-cookies','/politica-cancelacion','/terminos-de-uso','/gracias','/pago-pendiente','/error-pago']);
 const ORKESTA_ROUTES = new Set(['/', '/proyectos/', '/contacto/', '/aviso-de-privacidad/',
   '/proyectos/grafik/', '/proyectos/dra-ana-mora/', '/proyectos/diego-y-giselle/',
@@ -15,9 +16,9 @@ const CAMI_ROUTES = new Set(['/', '/nosotros', '/trabajos', '/cotizar', '/aviso-
 const CAMI_INTERESTS = new Set(['engranes-rectos', 'engranes-helicoidales', 'engranes-conicos', 'coronas-y-sinfines', 'flechas-y-ejes', 'maquinados-industriales', 'reparacion-de-reductores', 'fabricacion-sobre-plano-o-muestra']);
 const CAMI_FIELDS = new Set(['name', 'email', 'phone', 'city', 'type', 'description', 'quantity', 'material', 'neededBy', 'files']);
 const CAMI_LABELS = new Set([...LABELS, ...CAMI_INTERESTS, ...CAMI_FIELDS, ...Array.from({ length: 8 }, (_, i) => `faq-${i + 1}`)]);
-const SOURCES = new Set(['google','bing','facebook','instagram','meta','tiktok','doctoralia','whatsapp','email','direct','other']);
+const SOURCES = new Set(['google','bing','duckduckgo','yahoo','facebook','instagram','meta','tiktok','youtube','linkedin','x','whatsapp','doctoralia','chatgpt','perplexity','gemini','copilot','claude','linktree','email','direct','other']);
 const MEDIUMS = new Set(['cpc','paid','organic','social','email','referral','none','other']);
-const REFERRERS = new Set(['google','bing','facebook','instagram','doctoralia','other']);
+const REFERRERS = new Set(['google','bing','duckduckgo','yahoo','facebook','instagram','tiktok','youtube','linkedin','x','whatsapp','doctoralia','chatgpt','perplexity','gemini','copilot','claude','linktree','other']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE = /^[\p{L}\p{N} _.-]+$/u;
 
@@ -37,7 +38,9 @@ export function validateMeasurement(input) {
     if (item.page_order != null && (item.name !== 'page_view' || !Number.isSafeInteger(item.page_order) || item.page_order < 1 || item.page_order > 1000000)) return null;
     if (item.attribution_ref != null && !UUID.test(item.attribution_ref)) return null;
     if (item.label != null && !(cami ? CAMI_LABELS : LABELS).has(item.label)) return null;
-    if (item.channel != null && !(cami && item.channel === 'map') && !CHANNELS.has(item.channel)) return null;
+    if (item.channel != null && !CHANNELS.has(item.channel)) return null;
+    if (item.device != null && !DEVICES.has(item.device)) return null;
+    if (item.test != null && item.test !== true) return null;
     if (item.name === 'contact_click' && !item.channel) return null;
     if (cami && (item.name === 'product_interest' && !CAMI_INTERESTS.has(item.label) ||
       item.name === 'faq_open' && !/^faq-[1-8]$/.test(item.label || '') ||
@@ -45,6 +48,8 @@ export function validateMeasurement(input) {
       item.name === 'quote_draft' && (item.path !== '/cotizar' || item.label !== 'form'))) return null;
     const row = { event_id: item.id, session_id: item.session, name: item.name, path: item.path, attribution_ref: item.attribution_ref || null };
     if (item.page_order != null) row.page_order = item.page_order;
+    if (item.device != null) row.device = item.device;
+    if (item.test === true) row.is_test = true;
     for (const key of ['label', 'channel', 'utm_source', 'utm_medium', 'utm_campaign', 'referrer_host']) {
       if (item[key] != null) {
         const max = key === 'referrer_host' ? 160 : key === 'label' ? 80 : 100;
@@ -60,6 +65,21 @@ export function validateMeasurement(input) {
     events.push(row);
   }
   return { site: input.site, events };
+}
+
+// Solo el código de país de dos letras que Vercel ya calculó; nunca se guarda la IP ni el user-agent.
+export function countryFrom(headers = {}) {
+  const value = String(headers['x-vercel-ip-country'] || '').toUpperCase();
+  return /^[A-Z]{2}$/.test(value) && value !== 'XX' ? value : null;
+}
+
+const REJECTIONS = new Set(['invalid_payload', 'not_authorized']);
+// Los eventos rechazados no dejan registro: en el plan Hobby los logs duran 1 hora. Se cuenta por sitio, día y motivo, sin guardar el contenido.
+export async function countRejection(slug, reason, { db: database = db } = {}) {
+  if (typeof slug !== 'string' || !/^[a-z0-9-]{3,60}$/.test(slug) || !REJECTIONS.has(reason)) return;
+  try {
+    await database('rpc/measurement_count_rejection', { method: 'POST', body: { p_slug: slug, p_reason: reason }, prefer: 'return=minimal' });
+  } catch { /* counting must never change the response */ }
 }
 
 export function exactOrigin(origin, allowed) {

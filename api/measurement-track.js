@@ -1,5 +1,5 @@
 import { db, json } from '../src/server/commerce.js';
-import { siteForCapture, validateMeasurement } from '../src/server/measurement.js';
+import { countRejection, countryFrom, siteForCapture, validateMeasurement } from '../src/server/measurement.js';
 import { revokeMeasurement } from '../src/server/measurement-revoke.js';
 
 export default async function handler(req, res) {
@@ -12,16 +12,23 @@ export default async function handler(req, res) {
   }
   if (raw && !Array.isArray(raw) && Object.keys(raw).sort().join(',') === 'reference,site') return revokeMeasurement(raw, req, res);
   const input = validateMeasurement(raw);
-  if (!input) return json(res, 400, { error: 'Evento inválido' });
+  if (!input) {
+    await countRejection(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw.site : null, 'invalid_payload');
+    return json(res, 400, { error: 'Evento inválido' });
+  }
   try {
     const site = await siteForCapture(input.site, req.headers.origin);
-    if (!site) return json(res, 403, { error: 'Sitio no autorizado' });
+    if (!site) {
+      await countRejection(input.site, 'not_authorized');
+      return json(res, 403, { error: 'Sitio no autorizado' });
+    }
+    const country = countryFrom(req.headers);
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
     res.setHeader('Vary', 'Origin');
     // Upsert by (site_id,event_id) makes beacon retries count once.
     await db('measurement_events', {
       method: 'POST', query: '?on_conflict=site_id,event_id',
-      body: input.events.map(event => ({ ...event, site_id: site.id })),
+      body: input.events.map(event => ({ ...event, site_id: site.id, ...(country ? { country } : {}) })),
       prefer: 'resolution=ignore-duplicates,return=minimal',
     });
     return json(res, 202, { accepted: input.events.length });

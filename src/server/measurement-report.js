@@ -53,7 +53,7 @@ function qualityMessage(connection) {
   return { provider, detail };
 }
 
-export function buildWeeklyReport(period, sites, daily, previousDaily, sources, funnel, connections) {
+export function buildWeeklyReport(period, sites, daily, previousDaily, sources, funnel, connections, rejections = []) {
   const cards = sites.map(site => {
     const rows = daily.filter(row => row.site_id === site.id);
     const before = previousDaily.filter(row => row.site_id === site.id);
@@ -72,6 +72,19 @@ export function buildWeeklyReport(period, sites, daily, previousDaily, sources, 
   });
   const summary = { visits: total(cards.map(c => c.metrics), 'visits'), contactClicks: total(cards.map(c => c.metrics), 'contactClicks'), formSubmits: total(cards.filter(c => !c.isCami).map(c => c.metrics), 'formSubmits'), camiDrafts: total(cards.filter(c => c.isCami).map(c => c.metrics), 'formSubmits'), bookings: total(cards.map(c => c.metrics), 'bookings'), approvedPayments: total(cards.map(c => c.metrics), 'approvedPayments'), confirmedAppointments: total(cards.map(c => c.metrics), 'confirmedAppointments') };
   const quality = connections.flatMap(connection => { const message = qualityMessage(connection); const site = cards.find(card => card.id === connection.site_id); return message && site ? [{ site: site.name, ...message }] : []; });
+  // Los eventos rechazados por el servidor no dejan otra huella: se avisan para que una pérdida de datos no pase desapercibida.
+  const rejected = new Map();
+  for (const row of rejections) {
+    const site = cards.find(card => card.id === row.site_id);
+    if (!site || count(row.total) < 1) continue;
+    const entry = rejected.get(site.id) || { site: site.name, invalid: 0, unauthorized: 0 };
+    if (row.reason === 'invalid_payload') entry.invalid += count(row.total); else entry.unauthorized += count(row.total);
+    rejected.set(site.id, entry);
+  }
+  for (const entry of rejected.values()) {
+    const parts = [entry.invalid ? `${number(entry.invalid)} con datos no válidos` : null, entry.unauthorized ? `${number(entry.unauthorized)} de un sitio u origen no autorizado` : null].filter(Boolean);
+    quality.push({ site: entry.site, provider: 'Medición', detail: `El servidor rechazó ${parts.join(' y ')} esta semana. Si el sitio sigue enviando datos, revisa que su versión del colector coincida con la del servidor.` });
+  }
   return { period, summary, sites: cards, quality };
 }
 
@@ -129,14 +142,16 @@ async function reportData(period) {
   const previous = new Date(Date.parse(`${period.start}T00:00:00Z`) - 7 * DAY).toISOString().slice(0, 10);
   const sites = await allRows('measurement_sites', '?active=eq.true&select=id,slug,name,active&order=name.asc');
   if (!sites.length) return null;
-  const [daily, previousDaily, sources, funnel, connections] = await Promise.all([
+  const [daily, previousDaily, sources, funnel, connections, rejections] = await Promise.all([
     allRows('measurement_event_daily', `?select=site_id,day,visits,contact_clicks,form_submits&day=gte.${period.start}&day=lt.${period.end}`),
     allRows('measurement_event_daily', `?select=site_id,day,visits,contact_clicks,form_submits&day=gte.${previous}&day=lt.${period.start}`),
     allRows('measurement_source_daily', `?select=site_id,source,visits&day=gte.${period.start}&day=lt.${period.end}`),
     allRows('measurement_conversions', `?select=site_id,event,key&occurred_at=gte.${localMidnightUtc(period.start)}&occurred_at=lt.${localMidnightUtc(period.end)}`),
     allRows('measurement_connections', '?select=site_id,provider,last_error'),
+    // Dato opcional de calidad: si la tabla aún no existe, el reporte se envía igual.
+    allRows('measurement_rejections', `?select=site_id,reason,total&day=gte.${period.start}&day=lt.${period.end}`).catch(() => []),
   ]);
-  return buildWeeklyReport(period, sites, daily, previousDaily, sources, funnel, connections);
+  return buildWeeklyReport(period, sites, daily, previousDaily, sources, funnel, connections, rejections);
 }
 
 async function send(period, recipient, idempotencyKey) {

@@ -66,3 +66,17 @@ test('CAMI accepts only its public routes and predefined action labels', () => {
   }
   assert.equal(validateMeasurement({ site: 'dra-ana-mora', events: [event] }), null);
 });
+
+test('device class, test flag, AI sources and the new CTA labels are accepted; look-alikes are not', () => {
+  const ok = extra => validateMeasurement({ ...batch, events: [{ ...batch.events[0], ...extra }] })?.events[0];
+  assert.equal(ok({ device: 'mobile' }).device, 'mobile');
+  assert.equal(ok({ test: true }).is_test, true);
+  assert.equal(ok({}).is_test, undefined);
+  for (const source of ['chatgpt', 'perplexity', 'gemini', 'copilot', 'claude', 'youtube', 'linkedin', 'x', 'duckduckgo', 'linktree']) assert.equal(ok({ utm_source: source }).utm_source, source);
+  for (const host of ['chatgpt', 'perplexity', 'gemini', 'copilot', 'claude', 'linktree']) assert.equal(ok({ referrer_host: host }).referrer_host, host);
+  for (const label of ['floating', 'why', 'how', 'testimonials', 'credentials', 'products']) assert.equal(ok({ label }).label, label);
+  assert.equal(ok({ channel: 'map' }).channel, 'map');
+  for (const bad of [{ device: 'celular' }, { device: 'Mobile' }, { test: false }, { test: 'yes' }, { utm_source: 'chatgpt.com' }, { referrer_host: 'meta' }, { label: 'Dra. Ana' }, { channel: 'fax' }]) {
+    assert.equal(validateMeasurement({ ...batch, events: [{ ...batch.events[0], ...bad }] }), null, JSON.stringify(bad));
+  }
+});
