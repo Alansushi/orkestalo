@@ -8,7 +8,6 @@ const sites = {
   'diego-y-giselle': 'https://www.diegoygiselle.com/',
   'dra-fernanda-suaste': 'https://sitio-dra-fernanda-suaste.vercel.app/',
   'expression-grafica': 'https://expresiongrafica.vercel.app/',
-  'aranza-y-mateo': 'https://aranza-mateo.vercel.app/',
 };
 const directory = new URL('../media/projects/', import.meta.url);
 await mkdir(directory, { recursive: true });

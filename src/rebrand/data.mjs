@@ -57,7 +57,7 @@ export const projects = [
     image: '/media/projects/diego-y-giselle-desktop.webp', mobileImage: '/media/projects/diego-y-giselle-mobile.webp',
   },
   {
-    slug: 'dra-fernanda-suaste', status: 'in-construction', category: 'sitios', name: { es: 'Dra. Fernanda Suaste', en: 'Dra. Fernanda Suaste' },
+    slug: 'dra-fernanda-suaste', status: 'published', category: 'sitios', name: { es: 'Dra. Fernanda Suaste', en: 'Dra. Fernanda Suaste' },
     summary: { es: 'Un sitio odontológico que explica el cuidado del diente natural y ordena el camino hacia una valoración.', en: 'A dental website explaining natural tooth care and guiding visitors toward an assessment.' },
     detail: { es: 'La página da protagonismo a una ilustración anatómica y estructura el contenido en tratamientos, perfil profesional y proceso de atención.', en: 'An anatomical illustration anchors the page, with content organized around treatments, the doctor and the care process.' },
     url: 'https://www.fersuasmi.com.mx/', scope: { es: 'Sitio web · salud dental', en: 'Website · dental care' },
@@ -73,19 +73,17 @@ export const projects = [
     image: '/media/projects/expression-grafica-desktop.webp', mobileImage: '/media/projects/expression-grafica-mobile.webp',
   },
   {
-    slug: 'aranza-y-mateo', status: 'published', category: 'experiencias', name: { es: 'Aranza & Mateo', en: 'Aranza & Mateo' },
-    summary: { es: 'Una invitación digital de cumpleaños con una portada lúdica y un recorrido temático.', en: 'A birthday invitation with a playful homepage and a themed digital journey.' },
-    detail: { es: 'La portada reúne la fecha, el motivo de la celebración y el acceso a los detalles. La experiencia pública es una referencia visual de un evento ya concluido.', en: 'The homepage brings together the date, celebration theme and access to details. The public experience is a visual reference to a past event.' },
-    url: 'https://aranza-mateo.vercel.app/', scope: { es: 'Experiencia digital · invitación', en: 'Digital experience · invitation' },
-    note: { es: 'Evento concluido. No se enviarán respuestas ni confirmaciones.', en: 'Past event. No responses or RSVPs will be sent.' },
-    image: '/media/projects/aranza-y-mateo-desktop.webp', mobileImage: '/media/projects/aranza-y-mateo-mobile.webp',
-  },
-  {
-    slug: 'engranes-cami', status: 'in-construction', category: 'sitios', name: { es: 'Engranes CAMI', en: 'Engranes CAMI' },
+    slug: 'engranes-cami', status: 'published', category: 'sitios', name: { es: 'Engranes CAMI', en: 'Engranes CAMI' },
     summary: { es: 'Un sitio para presentar la fabricación de engranes, maquinados y reparación de reductores.', en: 'A website presenting gear manufacturing, machining and gearbox repair.' },
     detail: { es: 'La portada presenta el trabajo industrial de Engranes CAMI y organiza el acceso a sus servicios y contacto.', en: 'The homepage introduces Engranes CAMI’s industrial work and organizes access to its services and contact information.' },
     url: 'https://www.engranescami.com/', scope: { es: 'Sitio web · industria', en: 'Website · industry' },
     note: { es: 'La captura muestra solo la portada del sitio.', en: 'The capture shows the site’s homepage only.' },
     image: '/media/projects/engranes-cami-desktop.jpg', mobileImage: '/media/projects/engranes-cami-mobile.jpg',
+  },
+  {
+    slug: 'clinica-alvora', status: 'in-construction', category: 'sitios', name: { es: 'Clínica Alvora', en: 'Clínica Alvora' },
+    summary: { es: 'Una vista previa de la identidad digital para una clínica de especialidades odontológicas.', en: 'A preview of the digital identity for a specialist dental clinic.' },
+    scope: { es: 'Sitio web · odontología', en: 'Website · dentistry' },
+    image: '/media/projects/alvora-vertical-oscuro.png',
   },
 ];
