@@ -6,7 +6,7 @@ import { projects, services } from '../src/rebrand/data.mjs';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const productionPages = [
   'index.html', 'proyectos/index.html', 'contacto/index.html', 'aviso-de-privacidad/index.html',
-  ...projects.map(({ slug }) => `proyectos/${slug}/index.html`),
+  ...projects.filter(({ status }) => status === 'published').map(({ slug }) => `proyectos/${slug}/index.html`),
   ...services.map(({ slug }) => `servicios/${slug}/index.html`),
 ];
 
