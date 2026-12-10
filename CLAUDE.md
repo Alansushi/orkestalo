@@ -26,6 +26,18 @@ npm test
 - `scripts/build.mjs` produces the static files in `public/`; Vercel also deploys the functions in `api/`. `public/` and `assets/` are generated and ignored by Git. The build copies only an explicit list of current files; keep that allowlist narrow.
 - `sitemap.xml` contains the homepage seed; the build appends current routes. `llms.txt` describes current pages only.
 
+## GRAFIK case copy
+
+- `grafikEvidence()` and the GRAFIK project card use the copy supplied by the site owner verbatim (ES and EN), with no footnotes. Do not rephrase, soften or add figures, sources or links to private reports; the site shows only on-screen copy.
+
+## SEO / AEO checklist
+
+- New indexable route: add it in `renderRoutePages`, the tests' `routePaths`, and `llms.txt`; `layout()` adds canonical, `WebSite`, breadcrumbs and social tags automatically.
+- The home FAQ lives in the `faqs` constant in `render.mjs`; the `FAQPage` schema is built from it. Never edit the visible FAQ without it.
+- Keep `<title>` ≤ 70 and meta descriptions 50–160 characters (`metaDescription()` trims long ones); no dates in JSON-LD, no `hreflang`, no `lastmod` in the sitemap (enforced by `tests/seo.test.mjs`).
+- `sameAs`/`Person` stay out of the schema until real public profiles exist. Do not invent ratings, reviews or offers.
+- Report of the last audit: `docs/seo/seo-audit-2026-12-10.md`.
+
 ## Publishing
 
 Run `npm test`, commit the change on a branch, push it, open a PR to `main`, and merge. Vercel's Git integration deploys `main` automatically. Verify the resulting production deployment and public URLs. Do not use direct Vercel CLI or API deployments or promotions.
