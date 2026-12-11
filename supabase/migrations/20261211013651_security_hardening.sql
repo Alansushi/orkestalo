@@ -1,4 +1,4 @@
--- Apply this migration (after 20261210120000_contact_rate_and_notice_hold.sql) BEFORE deploying the code that reads these columns.
+-- Applied to the Orkestalo project on 2026-12-11.
 
 -- Binds the Cal.com OAuth flow to the browser that started it; null for states created before this change.
 alter table public.clinic_oauth_states add column if not exists nonce_hash text;

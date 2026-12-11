@@ -397,7 +397,7 @@ test('retry job skips held inquiries individually and the migration adds the fla
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../api/retry-notices.js', import.meta.url), 'utf8');
   assert.match(source, /notice_held=is\.false/);
-  const sql = await readFile(new URL('../supabase/migrations/20261210120000_contact_rate_and_notice_hold.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261211013636_contact_rate_and_notice_hold.sql', import.meta.url), 'utf8');
   assert.match(sql, /add column if not exists notice_held boolean not null default false/);
   assert.match(sql, /alter table public\.request_rate enable row level security/);
   assert.match(sql, /revoke all on public\.request_rate from public, anon, authenticated/);

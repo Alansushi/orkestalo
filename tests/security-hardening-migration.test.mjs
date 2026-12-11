@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const sql = await readFile(new URL('../supabase/migrations/20261210130000_security_hardening.sql', import.meta.url), 'utf8');
+const sql = await readFile(new URL('../supabase/migrations/20261211013651_security_hardening.sql', import.meta.url), 'utf8');
 
 test('the hardening migration only adds columns, backfills safely and grants nothing', () => {
   assert.doesNotMatch(sql, /\b(grant|create table|create function|drop )/i);

@@ -1,4 +1,4 @@
--- Apply this migration BEFORE deploying the code that uses notice_held or claim_request_rate.
+-- Applied to the Orkestalo project on 2026-12-11.
 
 -- Marks inquiries received during a global flood so the retry cron sends them as one digest.
 alter table public.inquiries add column if not exists notice_held boolean not null default false;
