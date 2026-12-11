@@ -92,18 +92,26 @@ export function clientKey(req) {
   return createHmac('sha256', key).update(ip).digest('hex');
 }
 
+// Keyed hash of an arbitrary identifier (email, clinic id...); the raw value is never stored in request_rate.
+export function rateKey(value) {
+  const key = process.env.RATE_LIMIT_SALT || process.env.CRON_SECRET;
+  if (!key || !value) return null;
+  return createHmac('sha256', key).update(String(value)).digest('hex');
+}
+
 // Fails open: a broken limiter must not block real customers.
-export async function withinRate(req, bucket, { windowSeconds, limit }) {
-  const client = clientKey(req);
-  if (!client) return true;
+export async function claimRate(bucket, hashed, { windowSeconds, limit }) {
+  if (!hashed) return true;
   try {
-    const allowed = await db('rpc/claim_request_rate', { method: 'POST', body: { p_bucket: bucket, p_client_hash: client, p_window_seconds: windowSeconds, p_limit: limit } });
+    const allowed = await db('rpc/claim_request_rate', { method: 'POST', body: { p_bucket: bucket, p_client_hash: hashed, p_window_seconds: windowSeconds, p_limit: limit } });
     return allowed !== false;
   } catch (error) {
     console.error('No se pudo medir el límite por cliente', error);
     return true;
   }
 }
+
+export const withinRate = (req, bucket, options) => claimRate(bucket, clientKey(req), options);
 
 export async function sendHeldInquiriesDigest(rows) {
   const lines = rows.map((row) => `${row.folio} | ${row.name} | ${row.type} | ${row.created_at} | ${row.email || row.phone ? 'con datos de contacto' : 'sin datos de contacto'}`);

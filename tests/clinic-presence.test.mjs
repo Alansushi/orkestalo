@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import presence from '../api/consultorio.js';
 import consultorio from '../api/consultorio.js';
 
@@ -154,4 +155,15 @@ test('measurement outage leaves brand and requests available with unverified sta
   };
   try{const res=await request(A);assert.equal(res.statusCode,200);assert.deepEqual(res.body.resources,[]);const metrics=response();await presence({method:'GET',url:`/api/consultorio?route=presence&clinic=${A}&action=measurement`,headers:{authorization:'Bearer token'}},metrics);assert.equal(metrics.statusCode,200);assert.equal(metrics.body.status,'medición no disponible');}
   finally{globalThis.fetch=old.fetch;for(const [key,value] of [['SUPABASE_URL',old.url],['SUPABASE_SECRET_KEY',old.key]])if(value===undefined)delete process.env[key];else process.env[key]=value;}
+});
+
+test('SVG uploads are rejected and the file picker does not offer them',async()=>{
+  await fixture('admin',async calls=>{
+    const body=JSON.stringify({action:'upload',name:'Logo',category:'logo',filename:'logo.svg',mime:'image/svg+xml',uses:['Sitio web'],license:'Uso autorizado',restrictions:'',data:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64')});
+    const res=response();await presence({method:'POST',url:`/api/consultorio?route=presence&clinic=${A}`,headers:{authorization:'Bearer token'},body},res);
+    assert.equal(res.statusCode,400);
+    assert.equal(calls.some(c=>c.url.includes('/storage/v1/')),false);
+  });
+  const html=await readFile(new URL('../src/consultorio/index.html',import.meta.url),'utf8');
+  assert.doesNotMatch(html.match(/<input name="file"[^>]*>/)[0],/svg/);
 });

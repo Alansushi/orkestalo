@@ -221,3 +221,24 @@ test('retry skips a welcome after its appointment was cancelled', async () => {
   try { await retryHandler({ method:'GET', headers:{ authorization:'Bearer cron' } },res); assert.equal(res.statusCode,200); assert.equal(sent,0); }
   finally { globalThis.fetch=oldFetch; for (const [key,value] of Object.entries(oldEnv)) if (value===undefined) delete process.env[key]; else process.env[key]=value; }
 });
+
+test('site analysis stays fast on hostile HTML and still finds a normal address', () => {
+  const hostile = [
+    `<p>${' '.repeat(200_000)}`,
+    'a'.repeat(200_000),
+    `<p>${'a '.repeat(100_000)}`,
+    '<script '.repeat(30_000),
+    '<script>'.repeat(30_000),
+    '<title '.repeat(40_000),
+    `<meta ${'x'.repeat(100_000)}`,
+    '<'.repeat(200_000),
+    `${'Calle '.repeat(3000)}12 ${'1,'.repeat(3000)}`,
+  ];
+  for (const html of hostile) {
+    const started = performance.now();
+    extractSiteProposal('https://example.org/', html);
+    assert.ok(performance.now() - started < 1000, `slow input: ${html.slice(0, 20)}`);
+  }
+  const page = '<html><body><script>var a = 1;</script><footer><p>Consultorio en   Calle Ameyalco 10, Colonia Del Valle, Benito Juárez, CDMX.</p></footer></body></html>';
+  assert.match(extractSiteProposal('https://example.org/', page).location.value, /^(?:Consultorio en )?Calle Ameyalco 10, Colonia Del Valle, Benito Juárez, CDMX$/);
+});

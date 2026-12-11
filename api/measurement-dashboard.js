@@ -9,7 +9,8 @@ export default async function handler(req, res) {
     const access = await measurementAccessFromToken(readSession(req));
     if (!access) return json(res, 401, { error: 'Acceso requerido' });
     if (req.method === 'GET') {
-      const dataset = await loadMeasurementDashboard({ siteId: access.siteId });
+      if (access.role !== 'owner' && !access.siteId) return json(res, 403, { error: 'Sin sitio asignado' });
+      const dataset = await loadMeasurementDashboard({ siteId: access.siteId, allSites: access.role === 'owner' });
       const viewers = access.role === 'owner' ? await db('measurement_viewers', { query: '?select=email,site_id,invited_at&order=invited_at.desc&limit=1000' }) : undefined;
       return json(res, 200, { ...dataset, role: access.role, ...(viewers ? { viewers } : {}) });
     }

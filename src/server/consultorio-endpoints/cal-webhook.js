@@ -57,7 +57,7 @@ export default async function handler(req, res) {
       if (!existing) return json(res, 503, { error:'Reserva aún no recibida' });
       if (existing.patient_email !== appointment.patient_email) return json(res, 200, { ignored:true });
       if (existing.cal_event_at && Date.parse(existing.cal_event_at) >= Date.parse(appointment.cal_event_at)) return json(res, 200, { duplicate:true });
-      await db('clinic_appointments', { method:'PATCH', query:`?id=eq.${existing.id}&clinic_id=eq.${q(clinicId)}&or=(cal_event_at.is.null,cal_event_at.lt.${q(appointment.cal_event_at)})`, body:{ status:appointment.status, cal_event_at:appointment.cal_event_at } });
+      await db('clinic_appointments', { method:'PATCH', query:`?id=eq.${q(existing.id)}&clinic_id=eq.${q(clinicId)}&or=(cal_event_at.is.null,cal_event_at.lt.${q(appointment.cal_event_at)})`, body:{ status:appointment.status, cal_event_at:appointment.cal_event_at } });
       return json(res, 200, { ok:true });
     }
 
@@ -71,14 +71,14 @@ export default async function handler(req, res) {
         return json(res, 200, { duplicate:true });
       }
       const status = existing.status === 'attended' && ['confirmed','pending'].includes(appointment.status) ? 'attended' : appointment.status;
-      const [updated] = await db('clinic_appointments', { method:'PATCH', query:`?id=eq.${existing.id}&clinic_id=eq.${q(clinicId)}&or=(cal_event_at.is.null,cal_event_at.lt.${q(appointment.cal_event_at)})`, body:{ ...appointment, status } });
+      const [updated] = await db('clinic_appointments', { method:'PATCH', query:`?id=eq.${q(existing.id)}&clinic_id=eq.${q(clinicId)}&or=(cal_event_at.is.null,cal_event_at.lt.${q(appointment.cal_event_at)})`, body:{ ...appointment, status } });
       row = updated || existing;
     } else {
       const manuals = await db('clinic_appointments', { query:`?clinic_id=eq.${q(clinicId)}&patient_email=eq.${q(appointment.patient_email)}&source=eq.whatsapp&status=eq.unregistered&select=*&limit=20` });
       const manual = matchingManualAppointment(manuals, appointment);
       if (manual) {
-        [row] = await db('clinic_appointments', { method:'PATCH', query:`?id=eq.${manual.id}&clinic_id=eq.${q(clinicId)}&status=eq.unregistered`, body:appointment });
-        if (row) await db('clinic_tasks', { method:'PATCH', query:`?clinic_id=eq.${q(clinicId)}&appointment_id=eq.${manual.id}&done_at=is.null`, body:{ done_at:new Date().toISOString() } });
+        [row] = await db('clinic_appointments', { method:'PATCH', query:`?id=eq.${q(manual.id)}&clinic_id=eq.${q(clinicId)}&status=eq.unregistered`, body:appointment });
+        if (row) await db('clinic_tasks', { method:'PATCH', query:`?clinic_id=eq.${q(clinicId)}&appointment_id=eq.${q(manual.id)}&done_at=is.null`, body:{ done_at:new Date().toISOString() } });
       }
       if (!row) [row] = await db('clinic_appointments', { method:'POST', query:'?on_conflict=clinic_id,cal_uid', body:{ ...appointment, clinic_id:clinicId }, prefer:'resolution=ignore-duplicates,return=representation' });
       if (!row) row = await findAppointment(clinicId, appointment.cal_uid);

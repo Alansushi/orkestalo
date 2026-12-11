@@ -25,7 +25,7 @@ test('dashboard pages every dataset beyond 1000 rows and scopes clinic queries',
 
 test('dashboard thirty-day window uses Mexico City date near UTC midnight', async () => {
   const db = async () => [];
-  const data = await loadMeasurementDashboard({ db, now: new Date('2026-11-27T01:00:00Z') });
+  const data = await loadMeasurementDashboard({ allSites: true, db, now: new Date('2026-11-27T01:00:00Z') });
   assert.equal(data.since, '2026-10-28');
 });
 
@@ -78,9 +78,15 @@ test('existing dashboard remains available before navigation views are migrated'
     if (table === 'measurement_page_30d' || table === 'measurement_transition_30d') throw new Error('Supabase 404');
     return [];
   };
-  const data = await loadMeasurementDashboard({ db });
+  const data = await loadMeasurementDashboard({ allSites: true, db });
   assert.equal(data.daily[0].visits, 4);
   assert.deepEqual(data.pages, []);
   assert.deepEqual(data.transitions, []);
   assert.equal(data.navigationPending, true);
+});
+
+test('a dashboard request without a site never widens to all sites', async () => {
+  const db = async () => { throw new Error('no data may be read'); };
+  await assert.rejects(() => loadMeasurementDashboard({ db }), /Sitio requerido/);
+  await assert.rejects(() => loadMeasurementDashboard({ siteId: null, db }), /Sitio requerido/);
 });

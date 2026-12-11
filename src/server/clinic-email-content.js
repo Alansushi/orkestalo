@@ -35,18 +35,35 @@ export function starterTemplates(proposal = {}) {
   };
 }
 
+// Every pattern below is bounded or cannot overlap itself: the HTML is untrusted and may be hostile.
+function splitScripts(html) {
+  const open = /<script\b([^>]{0,500})>/gi, close = /<\/script\s*>/gi;
+  const blocks = []; let text = '', last = 0;
+  for (let tag; (tag = open.exec(html));) {
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(html);
+    if (!end) break; // no closing tag anywhere ahead; stop instead of rescanning for every opener
+    blocks.push({ attrs:tag[1], body:html.slice(open.lastIndex, end.index) });
+    text += `${html.slice(last, tag.index)} `;
+    last = open.lastIndex = close.lastIndex;
+  }
+  return { blocks, text:text + html.slice(last) };
+}
+
 export function extractSiteProposal(url, html) {
   const clean = String(html).slice(0, 250_000);
   const decode = value => value.replace(/&amp;/g, '&').replace(/&quot;/g, '"').trim();
   const field = value => value ? { value:decode(value), source:url } : undefined;
-  const title = clean.match(/<title[^>]*>([^<]{2,120})<\/title>/i)?.[1]?.split(/\s*[|–—]\s*/)[0];
+  const title = clean.match(/<title[^>]{0,200}>([^<]{2,120})<\/title>/i)?.[1]?.split(/\s*[|–—]\s*/)[0];
   const email = clean.match(/href=["']mailto:([^"'?#\s]+)/i)?.[1];
-  const color = clean.match(/<meta\s+[^>]*name=["']theme-color["'][^>]*content=["'](#[0-9a-f]{6})["']/i)?.[1];
+  const color = clean.match(/<meta\s[^>]{0,300}name=["']theme-color["'][^>]{0,300}content=["'](#[0-9a-f]{6})["']/i)?.[1];
   const agenda = clean.match(/https:\/\/(?:cal\.com|app\.cal\.com)\/[^"'\s<>\\]+/i)?.[0]?.replace(/&amp;/g, '&');
+  const { blocks, text } = splitScripts(clean);
   let location;
-  for (const script of clean.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const script of blocks) {
+    if (!/type=["']application\/ld\+json["']/i.test(script.attrs)) continue;
     try {
-      const root = JSON.parse(script[1]);
+      const root = JSON.parse(script.body);
       const nodes = [root];
       while (nodes.length) {
         const node = nodes.shift();
@@ -57,6 +74,9 @@ export function extractSiteProposal(url, html) {
     } catch { /* Ignore malformed public schema. */ }
     if (location) break;
   }
-  if (!location) location = clean.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').match(/(?:Calle\s+)?[\p{L} ]+\s+\d{1,5},[^.<>]{5,100}(?:CDMX|Ciudad de México)/iu)?.[0];
+  if (!location) {
+    const plain = text.replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 20_000);
+    location = plain.match(/(?:Calle )?\p{L}{1,40}(?: \p{L}{1,40}){0,7} \d{1,5},[^.<>]{5,100}(?:CDMX|Ciudad de México)/iu)?.[0];
+  }
   return Object.fromEntries(Object.entries({ name:field(title), email:validEmail(email) ? field(email) : undefined, color:field(color), booking_url:field(agenda), location:field(location) }).filter(([,value]) => value));
 }

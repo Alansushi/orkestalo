@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { siteUrlAllowed, onboardingSteps, canActivateEmail, paidEventReady } from '../src/server/consultorio-onboarding.js';
+import { siteUrlAllowed, onboardingSteps, canActivateEmail, paidEventReady, isPrivateAddress } from '../src/server/consultorio-onboarding.js';
 import panel from '../api/consultorio.js';
 import { readFile } from 'node:fs/promises';
 import { EventEmitter } from 'node:events';
+import { createHash } from 'node:crypto';
 import { readPublicSite } from '../src/server/public-site.js';
 
+const aal2 = (sub, aal = 'aal2') => `x.${Buffer.from(JSON.stringify({ aal, sub })).toString('base64url')}.x`;
 const respond = () => ({ statusCode:200, setHeader(){}, end(value){ this.body=JSON.parse(value); } });
 
 test('admin invitation rejects a doctor outside the configured allowlist', async () => {
@@ -40,7 +42,7 @@ test('administrator invites once and resends access without creating another cli
     if(path.endsWith('/emails')){emails++;return Response.json({id:`email-${emails}`});}
     throw new Error(`Unexpected ${url}`);
   };
-  try {for(let i=0;i<2;i++){const res=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-invite',headers:{authorization:'Bearer valid'},body:{email:'new@example.org',name:'Consultorio nuevo',doctor_name:'Dra. Nueva'}},res);assert.equal(res.statusCode,200);assert.equal(res.body.invitation.resent,i===1);}const resend=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-resend',headers:{authorization:'Bearer valid'},body:{email:'new@example.org'}},resend);assert.equal(resend.statusCode,200);assert.equal(clinics,1);assert.equal(memberships,1);assert.equal(emails,3);assert.deepEqual(linkTypes,['invite','magiclink','magiclink']);}
+  try {for(let i=0;i<2;i++){const res=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-invite',headers:{authorization:`Bearer ${aal2('owner')}`},body:{email:'new@example.org',name:'Consultorio nuevo',doctor_name:'Dra. Nueva'}},res);assert.equal(res.statusCode,200);assert.equal(res.body.invitation.resent,i===1);}const resend=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-resend',headers:{authorization:`Bearer ${aal2('owner')}`},body:{email:'new@example.org'}},resend);assert.equal(resend.statusCode,200);assert.equal(clinics,1);assert.equal(memberships,1);assert.equal(emails,3);assert.deepEqual(linkTypes,['invite','magiclink','magiclink']);}
   finally {globalThis.fetch=previous.fetch;for(const [key,value] of Object.entries({SUPABASE_URL:previous.url,SUPABASE_SECRET_KEY:previous.key,CLINIC_ADMIN_EMAILS:previous.admins,RESEND_API_KEY:previous.resend}))value===undefined?delete process.env[key]:process.env[key]=value;}
 });
 
@@ -50,13 +52,13 @@ test('administrator can invite an existing Supabase user without a clinic', asyn
   const types=[];
   globalThis.fetch=async(url,options={})=>{const path=new URL(url).pathname;
     if(path.endsWith('/auth/v1/user'))return Response.json({id:'owner',email:'owner@example.org',email_confirmed_at:'2026-11-19'});
-    if(path.endsWith('/auth/v1/admin/generate_link')){const type=JSON.parse(options.body).type;types.push(type);return type==='invite'?new Response('{}',{status:422}):Response.json({action_link:'https://db.example.supabase.co/link',id:'existing-user'});}
+    if(path.endsWith('/auth/v1/admin/generate_link')){const type=JSON.parse(options.body).type;types.push(type);return type==='invite'?new Response('{}',{status:422}):Response.json({action_link:'https://db.example.supabase.co/link',id:'existing-user',email_confirmed_at:'2026-11-01T00:00:00Z'});}
     if(path.endsWith('/clinic_invitations'))return Response.json([]);
     if(path.endsWith('/rpc/clinic_provision'))return Response.json([{clinic_id:'00000000-0000-0000-0000-000000000001',user_id:'existing-user',email:'existing@example.org',created:true}]);
     if(path.endsWith('/emails'))return Response.json({id:'mail'});
     throw new Error(`Unexpected ${url}`);
   };
-  try {const res=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-invite',headers:{authorization:'Bearer valid'},body:{email:'existing@example.org',name:'Consultorio',doctor_name:'Dra. Existente'}},res);assert.equal(res.statusCode,200);assert.deepEqual(types,['invite','magiclink']);}
+  try {const res=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-invite',headers:{authorization:`Bearer ${aal2('owner')}`},body:{email:'existing@example.org',name:'Consultorio',doctor_name:'Dra. Existente'}},res);assert.equal(res.statusCode,200);assert.deepEqual(types,['invite','magiclink']);}
   finally {globalThis.fetch=previous.fetch;for(const [key,value] of Object.entries({SUPABASE_URL:previous.url,SUPABASE_SECRET_KEY:previous.key,CLINIC_ADMIN_EMAILS:previous.admins,RESEND_API_KEY:previous.resend}))value===undefined?delete process.env[key]:process.env[key]=value;}
 });
 
@@ -64,7 +66,7 @@ test('invitation rejects internal websites and unsafe sender names before writin
   const previous={fetch:globalThis.fetch,url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,admins:process.env.CLINIC_ADMIN_EMAILS};
   Object.assign(process.env,{SUPABASE_URL:'https://db.example.supabase.co',SUPABASE_SECRET_KEY:'secret',CLINIC_ADMIN_EMAILS:'owner@example.org'});
   globalThis.fetch=async url=>{if(new URL(url).pathname.endsWith('/auth/v1/user'))return Response.json({id:'owner',email:'owner@example.org',email_confirmed_at:'2026-11-19'});throw new Error('Invalid invite reached storage');};
-  try {for(const input of [{email:'x@example.org',name:'Consultorio',website_url:'https://127.0.0.1'},{email:'x@example.org',name:'Doctor\r\nBcc: x@example.org'}]){const res=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-invite',headers:{authorization:'Bearer valid'},body:input},res);assert.equal(res.statusCode,400);}}
+  try {for(const input of [{email:'x@example.org',name:'Consultorio',website_url:'https://127.0.0.1'},{email:'x@example.org',name:'Doctor\r\nBcc: x@example.org'}]){const res=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-invite',headers:{authorization:`Bearer ${aal2('owner')}`},body:input},res);assert.equal(res.statusCode,400);}}
   finally {globalThis.fetch=previous.fetch;for(const [key,value] of Object.entries({SUPABASE_URL:previous.url,SUPABASE_SECRET_KEY:previous.key,CLINIC_ADMIN_EMAILS:previous.admins}))value===undefined?delete process.env[key]:process.env[key]=value;}
 });
 
@@ -198,8 +200,8 @@ test('reconnecting Cal clears old webhook readiness and patient mail switches', 
   const previous={fetch:globalThis.fetch,url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY};
   Object.assign(process.env,{SUPABASE_URL:'https://db.example.supabase.co',SUPABASE_SECRET_KEY:'secret'});
   let changes;
-  globalThis.fetch=async(url,options={})=>{const path=new URL(url).pathname;if(path.endsWith('/clinic_oauth_states'))return Response.json([{clinic_id:id}]);if(path.endsWith('/auth/oauth2/token'))return Response.json({access_token:'new',refresh_token:'refresh',expires_in:1800});if(path.endsWith('/clinic_cal_connections'))return Response.json([{clinic_id:id}]);if(path.endsWith('/clinics')){changes=JSON.parse(options.body);return Response.json([{id,...changes}]);}throw new Error(`Unexpected ${url}`);};
-  try {const res={statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},end(){}};await panel({method:'GET',url:'/api/consultorio?action=callback&state=valid&code=valid',headers:{}},res);assert.equal(res.statusCode,302);assert.equal(changes.cal_webhook_ready,false);assert.equal(changes.welcome_enabled,false);assert.equal(changes.invite_enabled,false);assert.match(changes.cal_webhook_secret,/^[a-f0-9]{64}$/);}
+  globalThis.fetch=async(url,options={})=>{const path=new URL(url).pathname;if(path.endsWith('/clinic_oauth_states'))return Response.json([{clinic_id:id,nonce_hash:createHash('sha256').update('browser-nonce').digest('hex')}]);if(path.endsWith('/auth/oauth2/token'))return Response.json({access_token:'new',refresh_token:'refresh',expires_in:1800});if(path.endsWith('/clinic_cal_connections'))return Response.json([{clinic_id:id}]);if(path.endsWith('/clinics')){changes=JSON.parse(options.body);return Response.json([{id,...changes}]);}throw new Error(`Unexpected ${url}`);};
+  try {const res={statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},end(){}};await panel({method:'GET',url:'/api/consultorio?action=callback&state=valid&code=valid',headers:{cookie:'a=b; orkesta_cal_oauth=browser-nonce'}},res);assert.equal(res.statusCode,302);assert.equal(changes.cal_webhook_ready,false);assert.equal(changes.welcome_enabled,false);assert.equal(changes.invite_enabled,false);assert.match(changes.cal_webhook_secret,/^[a-f0-9]{64}$/);}
   finally {globalThis.fetch=previous.fetch;for(const [key,value] of Object.entries({SUPABASE_URL:previous.url,SUPABASE_SECRET_KEY:previous.key}))value===undefined?delete process.env[key]:process.env[key]=value;}
 });
 
@@ -210,4 +212,162 @@ test('panel keeps onboarding and operations in tabs with the published brand log
   assert.match(html,/orkesta-lockup-horizontal-propuesta\.svg/);
   assert.match(html,/id="admin-invite-form"/);
   assert.match(html,/id="event-type-select"/);
+});
+
+test('private address check covers special IPv6 ranges and mapped IPv4', () => {
+  for (const address of ['::', '::1', '0:0:0:0:0:0:0:1', '::ffff:127.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:ffff:a00:1', '64:ff9b::7f00:1', '64:ff9b::808:808', '64:ff9b:1::1', '2002:7f00:1::1', '2001:0:4136:e378::1', '2001:db8::1', 'fc00::1', 'fd12::1', 'fe80::1', 'febf::1', 'fec0::1', 'ff02::1', '::127.0.0.1', 'not-an-ip']) assert.equal(isPrivateAddress(address), true, address);
+  for (const address of ['2606:4700:4700::1111', '2a00:1450:4001:81b::200e', '::ffff:8.8.8.8', '::ffff:808:808', '93.184.216.34', '8.8.8.8']) assert.equal(isPrivateAddress(address), false, address);
+});
+
+test('Cal OAuth is bound to the browser that started it', async () => {
+  const id='00000000-0000-0000-0000-000000000001';
+  const previous={fetch:globalThis.fetch,url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,cid:process.env.CAL_OAUTH_CLIENT_ID,csecret:process.env.CAL_OAUTH_CLIENT_SECRET};
+  Object.assign(process.env,{SUPABASE_URL:'https://db.example.supabase.co',SUPABASE_SECRET_KEY:'secret',CAL_OAUTH_CLIENT_ID:'cal',CAL_OAUTH_CLIENT_SECRET:'cal-secret'});
+  let stored, exchanged=0;
+  const res=()=>({statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},end(value){if(value)this.body=JSON.parse(value);}});
+  globalThis.fetch=async(url,options={})=>{const path=new URL(url).pathname,method=options.method||'GET';
+    if(path.endsWith('/auth/v1/user'))return Response.json({id:'doctor'});
+    if(path.endsWith('/clinic_memberships'))return Response.json([{clinic_id:id,user_id:'doctor',active:true}]);
+    if(path.endsWith('/clinic_oauth_states')){if(method==='POST'){stored=JSON.parse(options.body);return Response.json([stored]);}return Response.json(stored?[stored]:[]);}
+    if(path.endsWith('/auth/oauth2/token')){exchanged++;return Response.json({access_token:'new',refresh_token:'refresh',expires_in:1800});}
+    if(path.endsWith('/clinic_cal_connections')||path.endsWith('/clinics'))return Response.json([{id,clinic_id:id}]);
+    throw new Error(`Unexpected ${url}`);};
+  try {
+    const started=res();
+    await panel({method:'POST',url:`/api/consultorio?action=connect&clinic=${id}`,headers:{authorization:'Bearer doctor'}},started);
+    assert.equal(started.statusCode,200);
+    const cookie=started.headers['Set-Cookie'];
+    assert.match(cookie,/^orkesta_cal_oauth=[\w-]{20,}; HttpOnly; Secure; SameSite=Lax; Path=\/api\/consultorio; Max-Age=600$/);
+    assert.match(stored.nonce_hash,/^[a-f0-9]{64}$/);
+    assert.doesNotMatch(JSON.stringify(stored),new RegExp(cookie.split('=')[1].split(';')[0]));
+    const state=new URL(started.body.url).searchParams.get('state');
+    const nonce=cookie.split('=')[1].split(';')[0];
+    const callback=async cookies=>{stored={...stored};const out=res();await panel({method:'GET',url:`/api/consultorio?action=callback&state=${state}&code=code`,headers:cookies?{cookie:cookies}:{}},out);return out;};
+    const missing=await callback('');
+    assert.equal(missing.statusCode,401);assert.equal(exchanged,0);assert.match(missing.headers['Set-Cookie'],/Max-Age=0/);
+    const wrong=await callback('orkesta_cal_oauth=other-browser');
+    assert.equal(wrong.statusCode,401);assert.equal(exchanged,0);
+    const ok=await callback(`orkesta_cal_oauth=${nonce}`);
+    assert.equal(ok.statusCode,302);assert.equal(exchanged,1);assert.match(ok.headers['Set-Cookie'],/Max-Age=0/);
+    stored.nonce_hash=null;
+    assert.equal((await callback(`orkesta_cal_oauth=${nonce}`)).statusCode,401);assert.equal(exchanged,1);
+  } finally {globalThis.fetch=previous.fetch;for(const [key,value] of Object.entries({SUPABASE_URL:previous.url,SUPABASE_SECRET_KEY:previous.key,CAL_OAUTH_CLIENT_ID:previous.cid,CAL_OAUTH_CLIENT_SECRET:previous.csecret}))value===undefined?delete process.env[key]:process.env[key]=value;}
+});
+
+test('administrator actions require a second factor', async () => {
+  const previous={fetch:globalThis.fetch,url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,admins:process.env.CLINIC_ADMIN_EMAILS};
+  Object.assign(process.env,{SUPABASE_URL:'https://db.example.supabase.co',SUPABASE_SECRET_KEY:'secret',CLINIC_ADMIN_EMAILS:'owner@example.org'});
+  globalThis.fetch=async url=>{if(new URL(url).pathname==='/auth/v1/user')return Response.json({id:'owner',email:'owner@example.org',email_confirmed_at:'2026-11-19'});if(new URL(url).pathname.endsWith('/clinic_invitations'))return Response.json([]);throw new Error(`Unexpected ${url}`);};
+  try {
+    for (const [action,method] of [['admin-list','GET'],['admin-invite','POST'],['admin-resend','POST']]) {
+      for (const token of ['plain-token', aal2('owner','aal1'), aal2('someone-else')]) {
+        const res=respond();await panel({method,url:`/api/consultorio?action=${action}`,headers:{authorization:`Bearer ${token}`},body:{email:'x@example.org',name:'Consultorio'}},res);
+        assert.equal(res.statusCode,403,`${action} ${token}`);assert.match(res.body.error,/dos pasos/);assert.equal(res.body.mfa,'required');
+      }
+    }
+    const ok=respond();await panel({method:'GET',url:'/api/consultorio?action=admin-list',headers:{authorization:`Bearer ${aal2('owner')}`}},ok);
+    assert.equal(ok.statusCode,200);
+  } finally {globalThis.fetch=previous.fetch;for(const [key,value] of Object.entries({SUPABASE_URL:previous.url,SUPABASE_SECRET_KEY:previous.key,CLINIC_ADMIN_EMAILS:previous.admins}))value===undefined?delete process.env[key]:process.env[key]=value;}
+});
+
+async function inviteScenario(authUsers, linked = false) {
+  const previous={fetch:globalThis.fetch,url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SECRET_KEY,admins:process.env.CLINIC_ADMIN_EMAILS,resend:process.env.RESEND_API_KEY};
+  Object.assign(process.env,{SUPABASE_URL:'https://db.example.supabase.co',SUPABASE_SECRET_KEY:'secret',CLINIC_ADMIN_EMAILS:'owner@example.org',RESEND_API_KEY:'resend'});
+  const log={types:[],deleted:[],provisionedFor:[],mailed:0}; let deletedNow=false;
+  globalThis.fetch=async(url,options={})=>{const path=new URL(url).pathname,method=options.method||'GET';
+    if(path==='/auth/v1/user')return Response.json({id:'owner',email:'owner@example.org',email_confirmed_at:'2026-11-19'});
+    if(path.endsWith('/auth/v1/admin/generate_link')){const type=JSON.parse(options.body).type;log.types.push(type);return authUsers(type,deletedNow);}
+    if(method==='DELETE'&&path.startsWith('/auth/v1/admin/users/')){log.deleted.push(path.split('/').at(-1));deletedNow=true;return new Response('{}',{status:200});}
+    if(path.endsWith('/clinic_memberships'))return Response.json(linked?[{user_id:'squatter-user'}]:[]);
+    if(path.endsWith('/clinic_invitations'))return Response.json([]);
+    if(path.endsWith('/rpc/clinic_provision')){const body=JSON.parse(options.body);log.provisionedFor.push(body.p_user_id);return Response.json([{clinic_id:'00000000-0000-0000-0000-000000000001',user_id:body.p_user_id,email:body.p_email,created:true}]);}
+    if(path.endsWith('/emails')){log.mailed++;return Response.json({id:'mail'});}
+    throw new Error(`Unexpected ${method} ${url}`);};
+  try {const res=respond();await panel({method:'POST',url:'/api/consultorio?action=admin-invite',headers:{authorization:`Bearer ${aal2('owner')}`},body:{email:'doctor@example.org',name:'Consultorio',doctor_name:'Dra. Prueba'}},res);return {...log,res};}
+  finally {globalThis.fetch=previous.fetch;for(const [key,value] of Object.entries({SUPABASE_URL:previous.url,SUPABASE_SECRET_KEY:previous.key,CLINIC_ADMIN_EMAILS:previous.admins,RESEND_API_KEY:previous.resend}))value===undefined?delete process.env[key]:process.env[key]=value;}
+}
+const linkBody = (id, extra = {}) => ({ action_link:'https://db.example.supabase.co/auth/v1/verify?token=abc', id, ...extra });
+
+test('invitation of a fresh email uses invite and provisions that user', async () => {
+  const out = await inviteScenario(() => Response.json(linkBody('fresh-user')));
+  assert.equal(out.res.statusCode,200);assert.deepEqual(out.types,['invite']);assert.deepEqual(out.provisionedFor,['fresh-user']);assert.deepEqual(out.deleted,[]);
+});
+
+test('invitation of an existing confirmed user uses a magic link and keeps that user', async () => {
+  const out = await inviteScenario(type => type==='invite' ? new Response('{}',{status:422}) : Response.json(linkBody('confirmed-user',{email_confirmed_at:'2026-10-01T00:00:00Z'})));
+  assert.equal(out.res.statusCode,200);assert.deepEqual(out.types,['invite','magiclink']);assert.deepEqual(out.provisionedFor,['confirmed-user']);assert.deepEqual(out.deleted,[]);
+});
+
+test('invitation never adopts an unconfirmed pre-registered account', async () => {
+  const out = await inviteScenario((type, deleted) => type==='invite' && !deleted ? new Response('{}',{status:422}) : type==='invite' ? Response.json(linkBody('clean-user')) : Response.json(linkBody('squatter-user',{email_confirmed_at:null})));
+  assert.equal(out.res.statusCode,200);assert.deepEqual(out.types,['invite','magiclink','invite']);assert.deepEqual(out.deleted,['squatter-user']);
+  assert.deepEqual(out.provisionedFor,['clean-user']);assert.equal(out.mailed,1);
+});
+
+test('invitation refuses to provision when the unconfirmed account cannot be replaced', async () => {
+  const stuck = await inviteScenario(type => type==='invite' ? new Response('{}',{status:422}) : Response.json(linkBody('squatter-user')));
+  assert.equal(stuck.res.statusCode,409);assert.match(stuck.res.body.error,/sin confirmar/);assert.deepEqual(stuck.provisionedFor,[]);assert.equal(stuck.mailed,0);
+});
+
+const clinicId = '00000000-0000-0000-0000-000000000001';
+async function withClinicApi(clinicRow, handler, run) {
+  const names = ['SUPABASE_URL','SUPABASE_SECRET_KEY','RATE_LIMIT_SALT','RESEND_API_KEY','CAL_OAUTH_CLIENT_ID','CAL_OAUTH_CLIENT_SECRET'];
+  const previous = { fetch:globalThis.fetch, ...Object.fromEntries(names.map(name => [name, process.env[name]])) };
+  Object.assign(process.env, { SUPABASE_URL:'https://db.example.supabase.co', SUPABASE_SECRET_KEY:'secret', RATE_LIMIT_SALT:'salt', RESEND_API_KEY:'resend', CAL_OAUTH_CLIENT_ID:'cal', CAL_OAUTH_CLIENT_SECRET:'cal-secret' });
+  globalThis.fetch = async (url, options = {}) => {
+    const path = new URL(url).pathname, method = options.method || 'GET';
+    if (path === '/auth/v1/user') return Response.json({ id:'doctor', email:'doctor@example.org' });
+    if (path.endsWith('/clinic_memberships')) return Response.json([{ clinic_id:clinicId, user_id:'doctor', active:true }]);
+    if (path.endsWith('/clinics') && method === 'GET') return Response.json([clinicRow]);
+    const custom = await handler(path, method, options);
+    if (custom) return custom;
+    throw new Error(`Unexpected ${method} ${url}`);
+  };
+  try { return await run(); }
+  finally { globalThis.fetch = previous.fetch; for (const name of names) previous[name] === undefined ? delete process.env[name] : process.env[name] = previous[name]; }
+}
+
+test('payment invites cannot be activated or sent before Orkesta approves them', async () => {
+  const clinic = { id:clinicId, doctor_name:'Dra. Prueba', sender_local_part:'consulta-x', reply_to:'doctora@example.org', brand_color:'#163f51', invite_enabled:true, invite_approved:false, cal_event_type_id:1, cal_paid_event_type_id:2, cal_booking_url:'https://cal.com/dra/pago' };
+  await withClinicApi(clinic, () => null, async () => {
+    const activate = respond();
+    await panel({ method:'PATCH', url:`/api/consultorio?action=email-settings&clinic=${clinicId}`, headers:{ authorization:'Bearer doctor' }, body:{ invite_enabled:true } }, activate);
+    assert.equal(activate.statusCode, 409); assert.match(activate.body.error, /Orkesta debe aprobar/);
+    const send = respond();
+    await panel({ method:'POST', url:`/api/consultorio?action=booking&clinic=${clinicId}`, headers:{ authorization:'Bearer doctor' }, body:{ name:'Paciente', email:'paciente@example.org', start:'2026-12-20T16:00:00Z', payment:true } }, send);
+    assert.equal(send.statusCode, 409); assert.match(send.body.error, /Orkesta debe aprobar/);
+  });
+});
+
+test('approved payment invites are capped per recipient and per clinic, and fail open', async () => {
+  const clinic = { id:clinicId, doctor_name:'Dra. Prueba', sender_local_part:'consulta-x', reply_to:'doctora@example.org', brand_color:'#163f51', invite_enabled:true, invite_approved:true, cal_event_type_id:1, cal_paid_event_type_id:2, cal_booking_url:'https://cal.com/dra/pago' };
+  const claims = []; let limiter = () => true, sent = 0;
+  const handler = async (path, method, options) => {
+    if (path.endsWith('/rpc/claim_request_rate')) { const body = JSON.parse(options.body); claims.push(body); const result = limiter(body); if (result === 'error') return new Response('{}', { status:500 }); return Response.json(result); }
+    if (path.endsWith('/clinic_email_templates')) return Response.json([{ subject:'Reserva con {{doctor}}', body:'Hola {{patient}}: {{booking_url}}', version:1 }]);
+    if (path.endsWith('/clinic_payment_invites')) return Response.json([{ id:'invite-1', email_snapshot:{ from:'x', to:['p@example.org'], subject:'s', text:'t', template_version:1 } }]);
+    if (path.endsWith('/clinic_email_events')) return Response.json([]);
+    if (path.endsWith('/emails')) { sent++; return Response.json({ id:'mail' }); }
+    return null;
+  };
+  const book = async (email = 'paciente@example.org') => { const res = respond(); await panel({ method:'POST', url:`/api/consultorio?action=booking&clinic=${clinicId}`, headers:{ authorization:'Bearer doctor' }, body:{ name:'Paciente', email, start:'2026-12-20T16:00:00Z', payment:true } }, res); return res; };
+  await withClinicApi(clinic, handler, async () => {
+    const ok = await book();
+    assert.equal(ok.statusCode, 201); assert.equal(sent, 1);
+    assert.deepEqual(claims.map(c => [c.p_bucket, c.p_window_seconds, c.p_limit]), [['payment-invite-recipient', 86400, 2], ['payment-invite-clinic', 86400, 30]]);
+    assert.ok(claims.every(c => /^[a-f0-9]{64}$/.test(c.p_client_hash)));
+    assert.doesNotMatch(JSON.stringify(claims), /paciente@example\.org/);
+    limiter = body => body.p_bucket !== 'payment-invite-recipient';
+    const perRecipient = await book(); assert.equal(perRecipient.statusCode, 429); assert.match(perRecipient.body.error, /límite/); assert.equal(sent, 1);
+    limiter = body => body.p_bucket !== 'payment-invite-clinic';
+    const perClinic = await book('otro@example.org'); assert.equal(perClinic.statusCode, 429); assert.equal(sent, 1);
+    limiter = () => 'error';
+    const failOpen = await book(); assert.equal(failOpen.statusCode, 201); assert.equal(sent, 2);
+  });
+});
+
+test('an unconfirmed account linked to a clinic is never deleted', async () => {
+  const out = await inviteScenario(type => type==='invite' ? new Response('{}',{status:422}) : Response.json(linkBody('squatter-user')), true);
+  assert.equal(out.res.statusCode,409);assert.match(out.res.body.error,/revísala manualmente en Supabase/i);
+  assert.deepEqual(out.deleted,[]);assert.deepEqual(out.provisionedFor,[]);assert.equal(out.mailed,0);
 });

@@ -1,4 +1,4 @@
-import { db, json, readBody } from '../src/server/commerce.js';
+import { claimRate, clientKey, db, json, rateKey, readBody, validEmail, withinRate } from '../src/server/commerce.js';
 import { measurementAccessForEmail, measurementAccessFromToken, measurementUserFromToken } from '../src/server/measurement.js';
 import { readPending, setPending } from '../src/server/measurement-auth.js';
 
@@ -32,6 +32,7 @@ async function handle(req, res) {
     const access = await measurementUserFromToken(token, { requireAal2: false });
     if (!access) return json(res, 401, { error: 'Vuelve a introducir el código del correo' });
     const user = access.user;
+    if (req.method === 'PATCH' && !await claimRate('measurement-totp', rateKey(user.id), { windowSeconds: 900, limit: 8 })) return json(res, 429, { error: 'Demasiados intentos. Espera unos minutos antes de volver a probar.' });
     const verified = user.factors?.find(f => f.factor_type === 'totp' && f.status === 'verified');
     if (action === 'enroll' && req.method === 'POST') {
       if (verified) return json(res, 409, { error: 'El autenticador ya está configurado' });
@@ -54,11 +55,17 @@ async function handle(req, res) {
     ]);
     return json(res, 200, { ok: true });
   }
-  const emailAccess = await measurementAccessForEmail(email);
-  if (!emailAccess) return json(res, 403, { error: 'Sin acceso al panel' });
-  const normalizedEmail = emailAccess.email;
-
+  if (!validEmail(email)) return json(res, 400, { error: 'Correo inválido' });
+  const submitted = email.trim().toLowerCase();
   if (req.method === 'POST') {
+    if (!await withinRate(req, 'measurement-code', { windowSeconds: 600, limit: 10 })) return json(res, 429, { error: 'Demasiadas solicitudes. Inténtalo más tarde.' });
+    const emailAccess = await measurementAccessForEmail(email);
+    if (!emailAccess) {
+      // Same answer as for an invited address so the form cannot be used to list who has access; nothing is sent.
+      if (!await claimRate('measurement-code-unknown', rateKey(submitted), { windowSeconds: 60, limit: 1 })) return json(res, 429, { error: 'Espera un minuto antes de pedir otro código' });
+      return json(res, 200, { ok: true, type: 'magiclink' });
+    }
+    const normalizedEmail = emailAccess.email;
     try {
       const allowed = await db('rpc/measurement_claim_code_request', { method: 'POST', body: { p_owner_email: normalizedEmail } });
       if (!allowed) return json(res, 429, { error: 'Espera un minuto antes de pedir otro código' });
@@ -83,7 +90,8 @@ async function handle(req, res) {
         signal: AbortSignal.timeout(8000),
       });
       if (!mailed.ok) throw new Error(`Correo ${mailed.status}`);
-      return json(res, 200, { ok: true, type: verification_type });
+      // The real type (signup for never-used invitations) is not revealed: the verify step tries both.
+      return json(res, 200, { ok: true, type: 'magiclink' });
     } catch (error) {
       console.error('Fallo de envío de código de medición', error);
       return json(res, 503, { error: 'No se pudo enviar el código' });
@@ -91,13 +99,25 @@ async function handle(req, res) {
   }
 
   if (typeof code !== 'string' || !/^\d{6,8}$/.test(code) || !['signup', 'magiclink'].includes(type)) return json(res, 400, { error: 'Código inválido' });
+  const tooMany = () => json(res, 429, { error: 'Demasiados intentos. Espera unos minutos antes de volver a probar.' });
+  // Per email+client so one client cannot lock the owner out; the email-only ceiling still bounds distributed guessing.
+  const client = clientKey(req);
+  if (client && !await claimRate('measurement-otp-client', rateKey(`${submitted}|${client}`), { windowSeconds: 900, limit: 8 })) return tooMany();
+  if (!await claimRate('measurement-otp', rateKey(submitted), { windowSeconds: 900, limit: client ? 40 : 8 })) return tooMany();
+  const emailAccess = await measurementAccessForEmail(email);
+  if (!emailAccess) return json(res, 401, { error: 'Código inválido o vencido' });
+  const normalizedEmail = emailAccess.email;
   try {
-    const response = await fetch(`${process.env.SUPABASE_URL}/auth/v1/verify`, {
-      method: 'POST',
-      headers: { apikey: process.env.SUPABASE_SECRET_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type, email: normalizedEmail, token: code }),
-      signal: AbortSignal.timeout(8000),
-    });
+    let response;
+    for (const attempt of [type, type === 'signup' ? 'magiclink' : 'signup']) {
+      response = await fetch(`${process.env.SUPABASE_URL}/auth/v1/verify`, {
+        method: 'POST',
+        headers: { apikey: process.env.SUPABASE_SECRET_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: attempt, email: normalizedEmail, token: code }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (response.ok) break;
+    }
     if (!response.ok) return json(res, 401, { error: 'Código inválido o vencido' });
     const data = await response.json();
     const access = await measurementUserFromToken(data.access_token, { requireAal2: false });

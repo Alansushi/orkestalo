@@ -6,8 +6,10 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Método no permitido' });
   // Generous per-client cap, checked before any validation that writes to the DB.
   if (!(await withinRate(req, 'measurement', { windowSeconds: 60, limit: 120 }))) return json(res, 429, { error: 'Demasiadas solicitudes' });
-  const length = Number(req.headers['content-length'] || 0);
-  if (length > 12000) return json(res, 413, { error: 'Lote demasiado grande' });
+  // content-length may be absent or malformed (chunked bodies), so the parsed body is measured as well.
+  const declared = Number(req.headers['content-length']);
+  const actual = typeof req.body === 'string' ? Buffer.byteLength(req.body) : req.body && typeof req.body === 'object' ? Buffer.byteLength(JSON.stringify(req.body)) : 0;
+  if (declared > 12000 || actual > 12000) return json(res, 413, { error: 'Lote demasiado grande' });
   let raw = req.body;
   if (typeof raw === 'string' && raw.length <= 12000) {
     try { raw = JSON.parse(raw); } catch { raw = null; }

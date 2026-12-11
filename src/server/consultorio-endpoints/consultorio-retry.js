@@ -21,8 +21,8 @@ export default async function handler(req, res) {
     ];
     let sent = 0;
     for (const message of messages) {
-      const [clinic] = await db('clinics', { query: `?id=eq.${message.clinic_id}&select=*` });
-      const [appointment] = await db('clinic_appointments', { query: `?id=eq.${message.appointment_id}&clinic_id=eq.${message.clinic_id}&select=*` });
+      const [clinic] = await db('clinics', { query: `?id=eq.${encodeURIComponent(message.clinic_id)}&select=*` });
+      const [appointment] = await db('clinic_appointments', { query: `?id=eq.${encodeURIComponent(message.appointment_id)}&clinic_id=eq.${encodeURIComponent(message.clinic_id)}&select=*` });
       if (!clinic || !appointment || (message.kind !== 'survey' && !['confirmed','attended'].includes(appointment.status)) || (message.kind === 'survey' && (!clinic.survey_enabled || !appointment.survey_due || appointment.status !== 'attended' || !process.env.SURVEY_TOKEN_SECRET)) || (message.kind === 'welcome' && !clinic.welcome_enabled) || (message.kind === 'followup' && !clinic.followup_enabled)) continue;
       const surveyUrl = message.kind === 'survey' ? `https://www.orkestalo.com/encuesta/?token=${surveyToken(appointment.id, process.env.SURVEY_TOKEN_SECRET)}` : undefined;
       if (await deliverMessage(clinic, appointment, message, surveyUrl)) sent++;
@@ -32,13 +32,13 @@ export default async function handler(req, res) {
       ...await db('clinic_payment_invites', { query:`?email_status=eq.sending&claimed_at=lt.${stale}&select=*&order=created_at.asc&limit=30` }),
     ];
     for (const invite of invites) {
-      const [clinic] = await db('clinics', { query:`?id=eq.${invite.clinic_id}&select=*` });
-      if (clinic?.invite_enabled && invite.status === 'pending' && await deliverPaymentInvite(clinic, invite)) sent++;
+      const [clinic] = await db('clinics', { query:`?id=eq.${encodeURIComponent(invite.clinic_id)}&select=*` });
+      if (clinic?.invite_enabled && clinic.invite_approved && invite.status === 'pending' && await deliverPaymentInvite(clinic, invite)) sent++;
     }
     if (process.env.SURVEY_TOKEN_SECRET) {
       const attended = await db('clinic_appointments', { query:'?status=eq.attended&survey_due=eq.true&select=*&order=attended_at.desc&limit=100' });
       for (const appointment of attended) {
-        const [clinic] = await db('clinics', { query:`?id=eq.${appointment.clinic_id}&select=*` });
+        const [clinic] = await db('clinics', { query:`?id=eq.${encodeURIComponent(appointment.clinic_id)}&select=*` });
         if (clinic?.survey_enabled && await ensureSurvey(clinic, appointment)) sent++;
       }
     }
@@ -47,8 +47,8 @@ export default async function handler(req, res) {
       ...await db('clinic_request_history', { query:`?notification_status=eq.sending&notification_claimed_at=lt.${stale}&select=*&order=created_at.asc&limit=30` }),
     ];
     for (const history of notices) {
-      const [request] = await db('clinic_service_requests', { query:`?id=eq.${history.request_id}&clinic_id=eq.${history.clinic_id}&select=*&limit=1` });
-      const [clinic] = await db('clinics', { query:`?id=eq.${history.clinic_id}&select=name&limit=1` });
+      const [request] = await db('clinic_service_requests', { query:`?id=eq.${encodeURIComponent(history.request_id)}&clinic_id=eq.${encodeURIComponent(history.clinic_id)}&select=*&limit=1` });
+      const [clinic] = await db('clinics', { query:`?id=eq.${encodeURIComponent(history.clinic_id)}&select=name&limit=1` });
       if (request && clinic && await deliverRequestNotice(clinic, request, history)) sent++;
     }
     return json(res, 200, { sent });

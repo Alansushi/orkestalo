@@ -1,5 +1,5 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { db, json, readBody, validEmail, validText } from '../commerce.js';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { claimRate, db, json, rateKey, readBody, validEmail, validText } from '../commerce.js';
 import { approvedTemplate, deliverPaymentInvite, queryValue, requireClinic, token } from '../consultorio.js';
 import { prepareEmail } from '../clinic-email-content.js';
 import { paidEventReady } from '../consultorio-onboarding.js';
@@ -7,6 +7,12 @@ import { paidEventReady } from '../consultorio-onboarding.js';
 const redirectUri = 'https://www.orkestalo.com/api/consultorio?action=callback';
 const q = queryValue;
 const hash = value => createHash('sha256').update(value).digest('hex');
+const NONCE_COOKIE = 'orkesta_cal_oauth';
+const nonceCookie = (value, seconds) => `${NONCE_COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/api/consultorio; Max-Age=${seconds}`;
+const cookieValue = (req, name) => (req.headers?.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith(`${name}=`))?.slice(name.length + 1) || '';
+function sameHash(a, b) {
+  return typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
 const triggers = ['BOOKING_CREATED','BOOKING_RESCHEDULED','BOOKING_CANCELLED','BOOKING_REQUESTED','BOOKING_PAYMENT_INITIATED','BOOKING_PAID','BOOKING_REJECTED','BOOKING_NO_SHOW_UPDATED'];
 
 async function oauthToken(body) {
@@ -39,8 +45,12 @@ export default async function handler(req, res) {
     if (req.method !== 'GET' || !url.searchParams.get('state') || !url.searchParams.get('code')) return json(res, 400, { error: 'Autorización inválida' });
     try {
       const stateHash = hash(url.searchParams.get('state'));
-      const rows = await db('clinic_oauth_states', { method: 'DELETE', query: `?state_hash=eq.${stateHash}&expires_at=gt.${q(new Date().toISOString())}` });
+      const nonce = cookieValue(req, NONCE_COOKIE);
+      res.setHeader('Set-Cookie', nonceCookie('', 0));
+      // The state row is consumed even when the browser check fails, so a leaked link cannot be retried.
+      const rows = await db('clinic_oauth_states', { method: 'DELETE', query: `?state_hash=eq.${q(stateHash)}&expires_at=gt.${q(new Date().toISOString())}` });
       if (!rows.length) return json(res, 401, { error: 'Autorización vencida' });
+      if (!nonce || !sameHash(rows[0].nonce_hash, hash(nonce))) return json(res, 401, { error: 'Inicia la conexión con Cal.com desde este mismo navegador' });
       const tokens = await oauthToken({ grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: redirectUri });
       if (!tokens.access_token || !tokens.refresh_token || !tokens.expires_in) throw new Error('Cal no devolvió credenciales');
       await db('clinics', { method:'PATCH', query:`?id=eq.${q(rows[0].clinic_id)}`, body:{ cal_webhook_secret:randomBytes(32).toString('hex'), cal_webhook_ready:false, cal_paid_webhook_ready:false, welcome_enabled:false, followup_enabled:false, survey_enabled:false, invite_enabled:false } });
@@ -57,8 +67,9 @@ export default async function handler(req, res) {
   if (!process.env.CAL_OAUTH_CLIENT_ID || !process.env.CAL_OAUTH_CLIENT_SECRET) return json(res, 503, { error: 'Cal no configurado' });
   try {
     if (action === 'connect' && req.method === 'POST') {
-      const state = token();
-      await db('clinic_oauth_states', { method: 'POST', body: { state_hash: hash(state), clinic_id: clinicId, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() } });
+      const state = token(), nonce = token();
+      await db('clinic_oauth_states', { method: 'POST', body: { state_hash: hash(state), nonce_hash: hash(nonce), clinic_id: clinicId, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() } });
+      res.setHeader('Set-Cookie', nonceCookie(nonce, 600));
       const target = new URL('https://app.cal.com/auth/oauth2/authorize');
       for (const [key, value] of Object.entries({ client_id: process.env.CAL_OAUTH_CLIENT_ID, redirect_uri: redirectUri, state, scope: 'BOOKING_READ BOOKING_WRITE EVENT_TYPE_READ EVENT_TYPE_WRITE WEBHOOK_READ WEBHOOK_WRITE' })) target.searchParams.set(key, value);
       return json(res, 200, { url: target.toString() });
@@ -89,7 +100,7 @@ export default async function handler(req, res) {
         const oldPath = `event-types/${previousId}/webhooks`;
         const oldHooks = await cal(oldPath, access);
         for (const old of (Array.isArray(oldHooks) ? oldHooks : []).filter(hook => hook.subscriberUrl === subscriberUrl)) await cal(`${oldPath}/${old.id}`, access, undefined, undefined, 'DELETE');
-        await db('clinic_cal_webhooks', { method:'DELETE', query:`?clinic_id=eq.${q(clinicId)}&event_type_id=eq.${previousId}` });
+        await db('clinic_cal_webhooks', { method:'DELETE', query:`?clinic_id=eq.${q(clinicId)}&event_type_id=eq.${q(previousId)}` });
       }
       const path = `event-types/${selected.id}/webhooks`;
       const hooks = await cal(path, access);
@@ -108,7 +119,7 @@ export default async function handler(req, res) {
         await db('clinic_cal_setup_locks', { method:'DELETE', query:`?clinic_id=eq.${q(clinicId)}`, prefer:'return=minimal' });
       }
     }
-    const clinics = await db('clinics', { query: `?id=eq.${q(clinicId)}&select=id,doctor_name,sender_name,sender_local_part,reply_to,brand_color,invite_enabled,cal_event_type_id,cal_paid_event_type_id,cal_booking_url` });
+    const clinics = await db('clinics', { query: `?id=eq.${q(clinicId)}&select=id,doctor_name,sender_name,sender_local_part,reply_to,brand_color,invite_enabled,invite_approved,cal_event_type_id,cal_paid_event_type_id,cal_booking_url` });
     const clinic = clinics[0];
     if (!clinic?.cal_event_type_id) return json(res, 409, { error: 'Tipo de cita no configurado' });
     if (action === 'slots' && req.method === 'GET') {
@@ -122,6 +133,7 @@ export default async function handler(req, res) {
       const input = readBody(req) || {};
       if (!validText(input.name, 120) || !validEmail(input.email) || !Number.isFinite(Date.parse(input.start))) return json(res, 400, { error: 'Datos inválidos' });
       if (input.payment === true) {
+        if (!clinic.invite_approved) return json(res, 409, { error:'Orkesta debe aprobar las invitaciones de pago antes de activarlas.' });
         if (!clinic.invite_enabled) return json(res, 409, { error:'Invitaciones aún no activadas' });
         const template = await approvedTemplate(clinicId, 'invite');
         if (!template) return json(res, 409, { error:'Invitación aún no aprobada' });
@@ -129,6 +141,8 @@ export default async function handler(req, res) {
         try { bookingUrl = new URL(clinic.cal_booking_url); } catch { return json(res, 409, { error:'Enlace de pago no configurado' }); }
         if (bookingUrl.protocol !== 'https:' || !['cal.com','app.cal.com'].includes(bookingUrl.hostname) || !clinic.cal_paid_event_type_id) return json(res, 409, { error:'Enlace de pago inválido' });
         const id = randomUUID(), patientEmail = input.email.trim().toLowerCase(), patientName = input.name.trim();
+        const day = { windowSeconds:86400 };
+        if (!await claimRate('payment-invite-recipient', rateKey(`${clinicId}:${patientEmail}`), { ...day, limit:2 }) || !await claimRate('payment-invite-clinic', rateKey(clinicId), { ...day, limit:30 })) return json(res, 429, { error:'Se alcanzó el límite de invitaciones de pago por hoy. Inténtalo mañana.' });
         bookingUrl.searchParams.set('orkesta_invite', id);
         bookingUrl.searchParams.set('name', patientName);
         bookingUrl.searchParams.set('email', patientEmail);

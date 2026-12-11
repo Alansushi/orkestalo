@@ -96,6 +96,14 @@ export async function siteForCapture(slug, origin, requireActive = true) {
   return site && (!requireActive || site.active) && exactOrigin(origin, site.allowed_origins) ? site : null;
 }
 
+// True when the JWT was issued after a second factor and belongs to the user the Auth server resolved.
+export function tokenIsAal2(token, userId) {
+  try {
+    const payload = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8'));
+    return payload.aal === 'aal2' && !!userId && payload.sub === userId;
+  } catch { return false; }
+}
+
 async function authUserFromToken(token, requireAal2 = true) {
   if (!token || !process.env.MEASUREMENT_OWNER_EMAIL || !process.env.SUPABASE_URL || !process.env.SUPABASE_SECRET_KEY) return false;
   const response = await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`, {
@@ -105,12 +113,7 @@ async function authUserFromToken(token, requireAal2 = true) {
   if (!response.ok) return false;
   const user = await response.json();
   if (!user.email_confirmed_at || typeof user.email !== 'string' || (requireAal2 && !user.id)) return false;
-  if (requireAal2) {
-    try {
-      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-      if (payload.aal !== 'aal2' || payload.sub !== user.id) return false;
-    } catch { return false; }
-  }
+  if (requireAal2 && !tokenIsAal2(token, user.id)) return false;
   return user;
 }
 
@@ -125,7 +128,7 @@ export async function measurementAccessForEmail(email, { db: database = db } = {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return null;
   if (normalized === process.env.MEASUREMENT_OWNER_EMAIL?.toLowerCase()) return { role: 'owner', email: normalized };
   const rows = await database('measurement_viewers', { query: `?email=eq.${encodeURIComponent(normalized)}&select=site_id&limit=1` });
-  return rows[0] ? { role: 'viewer', siteId: rows[0].site_id, email: normalized } : null;
+  return rows[0]?.site_id ? { role: 'viewer', siteId: rows[0].site_id, email: normalized } : null;
 }
 
 export async function measurementUserFromToken(token, { requireAal2 = true, db: database = db } = {}) {

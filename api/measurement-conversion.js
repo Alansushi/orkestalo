@@ -14,14 +14,14 @@ export default async function handler(req, res) {
   const headers = { timestamp: req.headers['x-measurement-timestamp'], nonce: req.headers['x-measurement-nonce'], signature: req.headers['x-measurement-signature'] };
   if (!verifyConversionSignature(raw, headers, secret)) return json(res, 401, { error: 'Firma inválida' });
   try {
-    const sites = await db('measurement_sites', { query: `?slug=eq.${input.site}&select=id,active&limit=1` });
+    const sites = await db('measurement_sites', { query: `?slug=eq.${encodeURIComponent(input.site)}&select=id,active&limit=1` });
     if (!sites[0]?.active) return json(res, 403, { error: 'Sitio inactivo' });
     // Por defecto solo se cuentan conversiones ligadas a una visita con analítica aceptada. Con MEASUREMENT_COUNT_UNATTRIBUTED=1
     // también se cuenta el total real (clave HMAC y fecha, sin datos personales) sin atribución a una visita.
     const countUnattributed = process.env.MEASUREMENT_COUNT_UNATTRIBUTED === '1';
     let reference = input.reference ?? null;
     if (input.event !== 'booking_created') {
-      const booking = await db('measurement_conversions', { query: `?site_id=eq.${sites[0].id}&event=eq.booking_created&key=eq.${input.booking_key}&select=attribution_ref&limit=1` });
+      const booking = await db('measurement_conversions', { query: `?site_id=eq.${encodeURIComponent(sites[0].id)}&event=eq.booking_created&key=eq.${encodeURIComponent(input.booking_key)}&select=attribution_ref&limit=1` });
       reference = booking[0]?.attribution_ref ?? null;
     }
     if (!reference && !countUnattributed) return input.event === 'booking_created' ? json(res, 400, { error: 'Conversión inválida' }) : json(res, 202, { accepted: false });

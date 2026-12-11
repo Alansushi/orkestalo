@@ -79,6 +79,7 @@ export default async function emailSettings(req, res, { clinic, clinicId, user, 
       if (input[key] === undefined) continue;
       if (typeof input[key] !== 'boolean') return json(res, 400, { error:'Estado inválido' });
       if (input[key]) {
+        if (kind === 'invite' && !clinic.invite_approved) return json(res, 409, { error:'Orkesta debe aprobar las invitaciones de pago antes de activarlas.' });
         if (!process.env.RESEND_API_KEY || !process.env.RESEND_WEBHOOK_SECRET || kind === 'survey' && !process.env.SURVEY_TOKEN_SECRET) return json(res, 503, { error:'Falta configurar el envío global de correos o encuestas' });
         const [templates, connections] = await Promise.all([drafts(clinicId), db('clinic_cal_connections', { query:`?clinic_id=eq.${q(clinicId)}&select=connected_at` })]);
         if (!canActivateEmail({ clinic:{ ...clinic, ...changes }, connected:!!connections.length, templates, kind })) return json(res, 409, { error:`Completa Cal.com, privacidad y la prueba aprobada de ${kind} antes de activarlo` });

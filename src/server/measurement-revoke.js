@@ -9,8 +9,8 @@ export async function revokeMeasurement(raw, req, res) {
     if (!site) return json(res, 403, { error: 'Sitio no autorizado' });
     await db('measurement_revocations', { method: 'POST', query: '?on_conflict=site_id,attribution_ref', body: { site_id: site.id, attribution_ref: raw.reference }, prefer: 'resolution=ignore-duplicates,return=minimal' });
     await Promise.all([
-      db('measurement_conversions', { method: 'DELETE', query: `?site_id=eq.${site.id}&attribution_ref=eq.${raw.reference}`, prefer: 'return=minimal' }),
-      db('measurement_events', { method: 'DELETE', query: `?site_id=eq.${site.id}&attribution_ref=eq.${raw.reference}`, prefer: 'return=minimal' }),
+      db('measurement_conversions', { method: 'DELETE', query: `?site_id=eq.${encodeURIComponent(site.id)}&attribution_ref=eq.${encodeURIComponent(raw.reference)}`, prefer: 'return=minimal' }),
+      db('measurement_events', { method: 'DELETE', query: `?site_id=eq.${encodeURIComponent(site.id)}&attribution_ref=eq.${encodeURIComponent(raw.reference)}`, prefer: 'return=minimal' }),
     ]);
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
     res.setHeader('Vary', 'Origin');

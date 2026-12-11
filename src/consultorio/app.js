@@ -13,15 +13,32 @@ async function auth(path, body) {
   if (!response.ok) throw new Error('No se pudo iniciar sesión. Revisa tus datos.');
   return response.json();
 }
+async function authed(path, method, body) {
+  const response = await fetch(`${config.url}/auth/v1/${path}`, { method, headers: { apikey: config.key, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  if (!response.ok) throw new Error('No se pudo verificar el autenticador. Revisa el código e inténtalo de nuevo.');
+  return response.json();
+}
+let adminFactor = '';
+async function startAdminMfa() {
+  $('admin-mfa').hidden = false;
+  const me = await authed('user', 'GET');
+  const verified = me.factors?.find(f => f.factor_type === 'totp' && f.status === 'verified');
+  $('admin-mfa-setup').hidden = !!verified;
+  if (verified) { adminFactor = verified.id; show('admin-mfa-help', 'Abre tu aplicación autenticadora e introduce el código para administrar invitaciones.'); return; }
+  for (const stale of me.factors?.filter(f => f.factor_type === 'totp') || []) await authed(`factors/${stale.id}`, 'DELETE').catch(() => {});
+  const factor = await authed('factors', 'POST', { factor_type: 'totp', friendly_name: `Administración ${Date.now()}` });
+  adminFactor = factor.id; $('admin-mfa-qr').src = factor.totp?.qr_code || ''; show('admin-mfa-secret', factor.totp?.secret || '');
+  show('admin-mfa-help', 'Escanea el QR y después introduce el código de tu aplicación autenticadora.');
+}
 async function api(path, options = {}) {
   const accessToken = session.access_token;
   const response = await fetch(`/api/${path}`, { ...options, headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', ...(options.headers || {}) } });
   if (response.status === 401) { if (session?.access_token === accessToken) signOut(); throw new Error('La sesión venció. Vuelve a entrar.'); }
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'No se pudo completar la acción');
+  if (!response.ok) throw Object.assign(new Error(data.error || 'No se pudo completar la acción'), { mfa:data.mfa });
   return data;
 }
-function signOut() { generation++; session = null; current = null; snapshot = null; presenceSnapshot = null; pendingEmail = null; clinics = []; activeTab = null; sessionStorage.removeItem('consultorio_session'); $('dashboard').hidden = true; $('login').hidden = false; $('logout').hidden = true; $('admin-panel').hidden = true; $('login-form').hidden = false; $('code-form').hidden = true; for (const id of ['login-form','code-form','task-form','manual-form','slot-form','booking-form','email-settings-form','admin-invite-form','service-request-form','brand-upload-form','presence-form','measurement-link-form','pilot-form']) $(id).reset(); for (const id of ['appointments','tasks','messages','slots','clinic-select','site-proposal','template-editors','onboarding-steps','admin-invites','brand-list','presence-detail','request-list','results-detail','presence-activity']) $(id).replaceChildren(); for (const node of document.querySelectorAll('.admin-only')) node.hidden=true; for (const id of ['upcoming-count','pending-count','failed-count']) show(id,'0'); show('pilot-state',''); $('booking-form').hidden = true; $('results-section').open = false; note(''); }
+function signOut() { generation++; session = null; current = null; snapshot = null; presenceSnapshot = null; pendingEmail = null; clinics = []; activeTab = null; sessionStorage.removeItem('consultorio_session'); $('dashboard').hidden = true; $('login').hidden = false; $('logout').hidden = true; $('admin-panel').hidden = true; $('admin-mfa').hidden = true; $('admin-mfa-qr').removeAttribute('src'); adminFactor = ''; $('login-form').hidden = false; $('code-form').hidden = true; for (const id of ['login-form','code-form','admin-mfa-form','task-form','manual-form','slot-form','booking-form','email-settings-form','admin-invite-form','service-request-form','brand-upload-form','presence-form','measurement-link-form','pilot-form']) $(id).reset(); for (const id of ['appointments','tasks','messages','slots','clinic-select','site-proposal','template-editors','onboarding-steps','admin-invites','brand-list','presence-detail','request-list','results-detail','presence-activity']) $(id).replaceChildren(); for (const node of document.querySelectorAll('.admin-only')) node.hidden=true; for (const id of ['upcoming-count','pending-count','failed-count']) show(id,'0'); show('pilot-state',''); $('booking-form').hidden = true; $('results-section').open = false; note(''); }
 function activateTab(name, focus = false) {
   if (!tabNames.includes(name) || $(`tab-button-${name}`).hidden) return;
   activeTab = name;
@@ -238,8 +255,9 @@ async function enter() {
   const data = await api('consultorio?action=clinics');
   if (version !== generation || accessToken !== session?.access_token) return;
   clinics = data.clinics;
-  const admin = await api('consultorio?action=admin-list').catch(() => null);
-  if (!clinics.length && !admin) { signOut(); throw new Error('Tu cuenta aún no está asignada a un consultorio.'); }
+  let mfaNeeded = false;
+  const admin = await api('consultorio?action=admin-list').catch(error => { mfaNeeded = error.mfa === 'required'; return null; });
+  if (!clinics.length && !admin && !mfaNeeded) { signOut(); throw new Error('Tu cuenta aún no está asignada a un consultorio.'); }
   const select = $('clinic-select'); select.replaceChildren();
   for (const clinic of clinics) { const option = element('option', clinic.name); option.value = clinic.id; select.append(option); }
   for (const name of tabNames) $(`tab-button-${name}`).hidden = !clinics.length && name !== 'operacion';
@@ -253,6 +271,7 @@ async function enter() {
   select.hidden=!clinics.length;$('refresh').hidden=!clinics.length;
   $('dashboard').hidden = false; $('login').hidden = true; $('logout').hidden = false; $('login-form').reset();
   $('admin-panel').hidden=!admin;if(admin)renderAdmin(admin.invitations);
+  $('admin-mfa').hidden=!mfaNeeded;if(mfaNeeded)await startAdminMfa().catch(error=>note(error.message));
 }
 function renderAdmin(invitations){ const list=$('admin-invites');list.replaceChildren(); for(const invite of invitations)list.append(item(invite.email,invite.last_sent_at?`Último envío: ${when(invite.last_sent_at)}`:'Acceso existente','Reenviar',()=>run(async()=>{await api('consultorio?action=admin-resend',{method:'POST',body:JSON.stringify({email:invite.email})});const data=await api('consultorio?action=admin-list');renderAdmin(data.invitations);note('Invitación reenviada.');}))); }
 function formData(form) { return Object.fromEntries(new FormData(form)); }
@@ -281,6 +300,12 @@ $('code-form').addEventListener('submit', event => { event.preventDefault(); run
   session=await auth('verify', { email:pendingEmail, token:formData(event.target).code, type:'email' });
   sessionStorage.setItem('consultorio_session',JSON.stringify(session)); await enter();
   $('code-form').hidden=true; $('login-form').hidden=false; pendingEmail=null; show('login-error','');
+}); });
+$('admin-mfa-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
+  const challenge = await authed(`factors/${adminFactor}/challenge`, 'POST', {});
+  const next = await authed(`factors/${adminFactor}/verify`, 'POST', { challenge_id: challenge.id, code: formData(event.target).code });
+  session = { access_token: next.access_token, refresh_token: next.refresh_token };
+  sessionStorage.setItem('consultorio_session', JSON.stringify(session)); event.target.reset(); await enter(); note('Verificación en dos pasos activa.');
 }); });
 $('logout').addEventListener('click', signOut);
 $('dashboard').addEventListener('click', event => { const link=event.target.closest('a[href^="#"]'); if (!link) return; const id=decodeURIComponent(link.hash.slice(1)); if ($(id)?.closest('[role="tabpanel"]')) { event.preventDefault(); navigateToTarget(id); } });

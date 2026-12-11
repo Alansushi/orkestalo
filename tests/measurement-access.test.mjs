@@ -29,3 +29,21 @@ test('invited users have one site, require aal2, and lose access after revocatio
     }
   }
 });
+
+test('a viewer row without a site grants no access', async () => {
+  const before = process.env.MEASUREMENT_OWNER_EMAIL;
+  process.env.MEASUREMENT_OWNER_EMAIL = 'owner@example.test';
+  try {
+    assert.equal(await measurement.measurementAccessForEmail('guest@example.test', { db: async () => [{ site_id: null }] }), null);
+    assert.deepEqual(await measurement.measurementAccessForEmail('guest@example.test', { db: async () => [{ site_id: 'cami-site' }] }), { role: 'viewer', siteId: 'cami-site', email: 'guest@example.test' });
+  } finally { if (before === undefined) delete process.env.MEASUREMENT_OWNER_EMAIL; else process.env.MEASUREMENT_OWNER_EMAIL = before; }
+});
+
+test('tokenIsAal2 requires aal2 and a matching subject', () => {
+  const jwt = payload => `x.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.x`;
+  assert.equal(measurement.tokenIsAal2(jwt({ aal: 'aal2', sub: 'u' }), 'u'), true);
+  assert.equal(measurement.tokenIsAal2(jwt({ aal: 'aal1', sub: 'u' }), 'u'), false);
+  assert.equal(measurement.tokenIsAal2(jwt({ aal: 'aal2', sub: 'other' }), 'u'), false);
+  assert.equal(measurement.tokenIsAal2('garbage', 'u'), false);
+  assert.equal(measurement.tokenIsAal2(undefined, 'u'), false);
+});

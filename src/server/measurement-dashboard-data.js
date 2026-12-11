@@ -23,7 +23,9 @@ async function allRows(db, table, params) {
   throw new Error(`Demasiadas filas en ${table}`);
 }
 
-export async function loadMeasurementDashboard({ siteId, db = defaultDb, now = new Date() } = {}) {
+export async function loadMeasurementDashboard({ siteId, allSites = false, db = defaultDb, now = new Date() } = {}) {
+  // Fail closed: a missing site must never widen a viewer's scope to every site.
+  if (!siteId && !allSites) throw new Error('Sitio requerido');
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const since = new Date(Date.parse(`${today}T12:00:00Z`) - 29 * 86400000).toISOString().slice(0, 10);
   const scope = siteId ? `&site_id=eq.${encodeURIComponent(siteId)}` : '';

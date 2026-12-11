@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { verifyCalWebhook, appointmentFromCal, clinicForUser, welcomeMessage, surveyMessage, surveyToken, matchingManualAppointment, surveyConsentRecord, paymentInvitationMessage } from '../src/server/consultorio.js';
+import { ensureSurvey, verifyCalWebhook, appointmentFromCal, clinicForUser, welcomeMessage, surveyMessage, surveyToken, matchingManualAppointment, surveyConsentRecord, paymentInvitationMessage } from '../src/server/consultorio.js';
 import panel from '../api/consultorio.js';
 import calWebhook from '../src/server/consultorio-endpoints/cal-webhook.js';
 import survey from '../src/server/consultorio-endpoints/consultorio-survey.js';
@@ -197,4 +197,35 @@ test('clinic panel offers email-code access for newly provisioned doctors', asyn
   assert.match(client, /otp\?redirect_to=/);
   assert.doesNotMatch(client, /email_redirect_to/);
   assert.match(client, /location\.hash/);
+});
+
+test('survey answers are accepted only before the link expires', async () => {
+  const oldFetch = globalThis.fetch, oldUrl = process.env.SUPABASE_URL, oldKey = process.env.SUPABASE_SECRET_KEY;
+  process.env.SUPABASE_URL = 'https://db.example.supabase.co'; process.env.SUPABASE_SECRET_KEY = 'secret';
+  const queries = []; let rows = [{ id:'survey' }];
+  globalThis.fetch = async url => { queries.push(decodeURIComponent(new URL(url).search)); return Response.json(rows); };
+  try {
+    const before = Date.now();
+    const accepted = response(); await survey({ method:'POST', body:{ token:'a'.repeat(64), rating:5, comment:'Gracias' } }, accepted);
+    assert.equal(accepted.statusCode, 200);
+    const query = queries[0];
+    assert.match(query, /responded_at=is\.null/);
+    const cutoff = Date.parse(query.match(/expires_at=gt\.([^&]+)/)[1]);
+    assert.ok(cutoff >= before - 1000 && cutoff <= Date.now() + 1000, 'expiry is compared with the current time');
+    rows = [];
+    const expired = response(); await survey({ method:'POST', body:{ token:'a'.repeat(64), rating:5, comment:'' } }, expired);
+    assert.equal(expired.statusCode, 404); assert.deepEqual(expired.body, { ok:false, error:'Enlace no válido o vencido' });
+  } finally { globalThis.fetch = oldFetch; if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl; if (oldKey === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = oldKey; }
+});
+
+test('new survey rows expire 30 days after creation', async () => {
+  const oldFetch = globalThis.fetch, previous = { url:process.env.SUPABASE_URL, key:process.env.SUPABASE_SECRET_KEY, survey:process.env.SURVEY_TOKEN_SECRET };
+  Object.assign(process.env, { SUPABASE_URL:'https://db.example.supabase.co', SUPABASE_SECRET_KEY:'secret', SURVEY_TOKEN_SECRET:'survey-secret' });
+  let inserted;
+  globalThis.fetch = async (url, options = {}) => { if (new URL(url).pathname.endsWith('/clinic_surveys')) inserted = JSON.parse(options.body); return Response.json([]); };
+  try {
+    await ensureSurvey({ id:'clinic', survey_enabled:true }, { id:'appointment', survey_due:true, survey_allowed:true });
+    const days = (Date.parse(inserted.expires_at) - Date.now()) / 86400_000;
+    assert.ok(days > 29.99 && days <= 30);
+  } finally { globalThis.fetch = oldFetch; for (const [key, value] of Object.entries({ SUPABASE_URL:previous.url, SUPABASE_SECRET_KEY:previous.key, SURVEY_TOKEN_SECRET:previous.survey })) value === undefined ? delete process.env[key] : process.env[key] = value; }
 });

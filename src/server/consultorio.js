@@ -8,7 +8,7 @@ export const surveyToken = (appointmentId, secret) => createHmac('sha256', secre
 export const surveyConsentRecord = allowed => ({ survey_allowed: allowed, survey_allowed_at: allowed ? new Date().toISOString() : null, survey_consent_version: allowed ? 'consultorio-encuesta-v1' : null });
 export const queryValue = value => encodeURIComponent(value);
 export async function approvedTemplate(clinicId, kind) {
-  return (await db('clinic_email_templates', { query:`?clinic_id=eq.${queryValue(clinicId)}&kind=eq.${kind}&approved_at=not.is.null&select=*&order=version.desc&limit=1` }))[0] || null;
+  return (await db('clinic_email_templates', { query:`?clinic_id=eq.${queryValue(clinicId)}&kind=eq.${queryValue(kind)}&approved_at=not.is.null&select=*&order=version.desc&limit=1` }))[0] || null;
 }
 export async function claimFirstPatient(clinic, appointment) {
   const email = normalizeEmail(appointment.patient_email);
@@ -77,14 +77,14 @@ export function paymentInvitationMessage({ doctor, patient, url }) {
 
 async function claimDelivery(table, id, clinicId, field) {
   const now = new Date().toISOString();
-  let rows = await db(table, { method:'PATCH', query:`?id=eq.${id}&clinic_id=eq.${clinicId}&${field}=in.(queued,failed)`, body:{ [field]:'sending', claimed_at:now } });
-  if (!rows.length) rows = await db(table, { method:'PATCH', query:`?id=eq.${id}&clinic_id=eq.${clinicId}&${field}=eq.sending&claimed_at=lt.${encodeURIComponent(new Date(Date.now()-10*60_000).toISOString())}`, body:{ claimed_at:now } });
+  let rows = await db(table, { method:'PATCH', query:`?id=eq.${queryValue(id)}&clinic_id=eq.${queryValue(clinicId)}&${field}=in.(queued,failed)`, body:{ [field]:'sending', claimed_at:now } });
+  if (!rows.length) rows = await db(table, { method:'PATCH', query:`?id=eq.${queryValue(id)}&clinic_id=eq.${queryValue(clinicId)}&${field}=eq.sending&claimed_at=lt.${encodeURIComponent(new Date(Date.now()-10*60_000).toISOString())}`, body:{ claimed_at:now } });
   return rows.length > 0;
 }
 
 async function applyEarlyDelivery(table, id, clinicId, field, resendId) {
   const events = await db('clinic_email_events', { query:`?resend_id=eq.${encodeURIComponent(resendId)}&select=status&order=received_at.desc&limit=1` });
-  if (events.length) await db(table, { method:'PATCH', query:`?id=eq.${id}&clinic_id=eq.${clinicId}`, body:{ [field]:events[0].status } });
+  if (events.length) await db(table, { method:'PATCH', query:`?id=eq.${queryValue(id)}&clinic_id=eq.${queryValue(clinicId)}`, body:{ [field]:events[0].status } });
 }
 
 export async function deliverPaymentInvite(clinic, invite) {
@@ -95,11 +95,11 @@ export async function deliverPaymentInvite(clinic, invite) {
     const response = await fetch('https://api.resend.com/emails', { method:'POST', headers:{ Authorization:`Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type':'application/json', 'Idempotency-Key':`payment-invite-${invite.id}` }, body:JSON.stringify(email), signal:AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(`Resend ${response.status}`);
     const { id } = await response.json();
-    await db('clinic_payment_invites', { method:'PATCH', query:`?id=eq.${invite.id}&clinic_id=eq.${clinic.id}`, body:{ email_status:'sent', resend_id:id } });
+    await db('clinic_payment_invites', { method:'PATCH', query:`?id=eq.${queryValue(invite.id)}&clinic_id=eq.${queryValue(clinic.id)}`, body:{ email_status:'sent', resend_id:id } });
     await applyEarlyDelivery('clinic_payment_invites', invite.id, clinic.id, 'email_status', id);
     return true;
   } catch (error) {
-    await db('clinic_payment_invites', { method:'PATCH', query:`?id=eq.${invite.id}&clinic_id=eq.${clinic.id}`, body:{ email_status:'failed' } });
+    await db('clinic_payment_invites', { method:'PATCH', query:`?id=eq.${queryValue(invite.id)}&clinic_id=eq.${queryValue(clinic.id)}`, body:{ email_status:'failed' } });
     return false;
   }
 }
@@ -150,11 +150,11 @@ export async function deliverMessage(clinic, appointment, message, surveyUrl) {
     const response = await fetch('https://api.resend.com/emails', { method:'POST', headers:{ Authorization:`Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type':'application/json', 'Idempotency-Key':message.idempotency_key }, body:JSON.stringify(email), signal:AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(`Resend ${response.status}`);
     const { id } = await response.json();
-    await db('clinic_messages', { method: 'PATCH', query: `?id=eq.${message.id}&clinic_id=eq.${clinic.id}`, body: { status: 'sent', resend_id: id, sent_at: new Date().toISOString() } });
+    await db('clinic_messages', { method: 'PATCH', query: `?id=eq.${queryValue(message.id)}&clinic_id=eq.${queryValue(clinic.id)}`, body: { status: 'sent', resend_id: id, sent_at: new Date().toISOString() } });
     await applyEarlyDelivery('clinic_messages', message.id, clinic.id, 'status', id);
     return true;
   } catch (error) {
-    await db('clinic_messages', { method: 'PATCH', query: `?id=eq.${message.id}&clinic_id=eq.${clinic.id}`, body: { status: 'failed', last_error: String(error.message).slice(0, 180) } });
+    await db('clinic_messages', { method: 'PATCH', query: `?id=eq.${queryValue(message.id)}&clinic_id=eq.${queryValue(clinic.id)}`, body: { status: 'failed', last_error: String(error.message).slice(0, 180) } });
     return false;
   }
 }
@@ -163,7 +163,7 @@ export async function ensureSurvey(clinic, appointment) {
   if (!clinic.survey_enabled || !appointment.survey_due || !appointment.survey_allowed || !process.env.SURVEY_TOKEN_SECRET) return false;
   const linkToken = surveyToken(appointment.id, process.env.SURVEY_TOKEN_SECRET);
   const hash = createHash('sha256').update(linkToken).digest('hex');
-  await db('clinic_surveys', { method:'POST', query:'?on_conflict=appointment_id', body:{ clinic_id:clinic.id, appointment_id:appointment.id, token_hash:hash }, prefer:'resolution=ignore-duplicates,return=representation' });
+  await db('clinic_surveys', { method:'POST', query:'?on_conflict=appointment_id', body:{ clinic_id:clinic.id, appointment_id:appointment.id, token_hash:hash, expires_at:new Date(Date.now() + 30 * 86400_000).toISOString() }, prefer:'resolution=ignore-duplicates,return=representation' });
   const surveyUrl = `https://www.orkestalo.com/encuesta/?token=${linkToken}`;
   const message = await queueMessage(clinic, appointment, 'survey', surveyUrl);
   if (!message) return false;

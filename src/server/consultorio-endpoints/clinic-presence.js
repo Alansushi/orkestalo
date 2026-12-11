@@ -111,7 +111,7 @@ export default async function handler(req,res) {
     }
     if(action==='upload' && req.method==='POST') {
       const referenceOnly=input.reference_only===true;
-      if(!safe(input.name,120) || !categories.includes(input.category) || !Array.isArray(input.uses) || input.uses.length>12 || input.uses.some(use=>!safe(use,120)) || !validText(input.license,500) || !validText(input.restrictions||'',500,0) || (referenceOnly ? input.data!=null : !safe(input.filename,120) || !['application/pdf','image/svg+xml','image/png','image/jpeg','image/webp','application/zip'].includes(input.mime) || typeof input.data!=='string' || input.data.length>2800000 || !/^[a-zA-Z0-9+/]*={0,2}$/.test(input.data))) return json(res,400,{error:'Material inválido'});
+      if(!safe(input.name,120) || !categories.includes(input.category) || !Array.isArray(input.uses) || input.uses.length>12 || input.uses.some(use=>!safe(use,120)) || !validText(input.license,500) || !validText(input.restrictions||'',500,0) || (referenceOnly ? input.data!=null : !safe(input.filename,120) || !['application/pdf','image/png','image/jpeg','image/webp','application/zip'].includes(input.mime) || typeof input.data!=='string' || input.data.length>2800000 || !/^[a-zA-Z0-9+/]*={0,2}$/.test(input.data))) return json(res,400,{error:'Material inválido'});
       const bytes=referenceOnly?null:Buffer.from(input.data,'base64');
       if(!referenceOnly && (!bytes.length || bytes.length>2*1024*1024)) return json(res,400,{error:'Archivo demasiado grande'});
       let resource=input.resource_id && uuid(input.resource_id) ? await row('clinic_brand_resources',scoped(clinicId,input.resource_id)) : null;

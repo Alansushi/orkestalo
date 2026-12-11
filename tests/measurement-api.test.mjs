@@ -159,3 +159,16 @@ test('capture refuses a client above the per-minute batch limit before touching 
     for (const [name, value] of [['SUPABASE_URL', previous.url], ['SUPABASE_SECRET_KEY', previous.key], ['RATE_LIMIT_SALT', previous.salt]]) if (value === undefined) delete process.env[name]; else process.env[name] = value;
   }
 });
+
+test('batch size is enforced even without a usable content-length', async () => {
+  const previous = { fetch: global.fetch };
+  global.fetch = async () => { throw new Error('An oversized batch must not reach the database'); };
+  try {
+    const padded = JSON.stringify({ site: 'dra-ana-mora', events: [event], pad: 'x'.repeat(13000) });
+    for (const [headers, body] of [[{}, padded], [{ 'content-length': 'abc' }, padded], [{ 'content-length': '10' }, padded], [{}, { site: 'dra-ana-mora', events: [event], pad: 'x'.repeat(13000) }]]) {
+      const res = response();
+      await track({ method: 'POST', headers: { origin: 'https://www.draanamora.com.mx', ...headers }, body }, res);
+      assert.equal(res.statusCode, 413);
+    }
+  } finally { global.fetch = previous.fetch; }
+});
