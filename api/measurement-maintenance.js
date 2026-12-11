@@ -1,4 +1,4 @@
-import { db, json } from '../src/server/commerce.js';
+import { bearerMatches, db, json } from '../src/server/commerce.js';
 import { syncSite } from '../src/server/measurement-sync.js';
 import { sendWeeklyReport } from '../src/server/measurement-report.js';
 
@@ -24,7 +24,7 @@ async function syncActiveSites() {
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return json(res, 405, { error: 'Método no permitido' });
-  if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return json(res, 401, { error: 'Sin acceso' });
+  if (!bearerMatches(req.headers.authorization, process.env.CRON_SECRET)) return json(res, 401, { error: 'Sin acceso' });
   try {
     const [retainedSites, syncedSites, report] = await Promise.all([pruneExpiredData(), syncActiveSites(), sendWeeklyReport()]);
     return json(res, 200, { ok: true, retainedSites, syncedSites, report });

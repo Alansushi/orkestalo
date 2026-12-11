@@ -26,6 +26,12 @@ npm test
 - `scripts/build.mjs` produces the static files in `public/`; Vercel also deploys the functions in `api/`. `public/` and `assets/` are generated and ignored by Git. The build copies only an explicit list of current files; keep that allowlist narrow.
 - `sitemap.xml` contains the homepage seed; the build appends current routes. `llms.txt` describes current pages only.
 
+## Security
+
+- `vercel.json` declares security headers for every route. The CSP is **report-only** on purpose: `public/medicion/index.html` still has an inline module script, which an enforced `script-src 'self'` would block. Move it to an external file in `assets/` before switching to `Content-Security-Policy`.
+- `/api/contact` has a honeypot field (`company_website`) and a global ceiling of 30 inquiries per 10 minutes. Add real rate limiting in Vercel Firewall for `/api/contact` and `/api/measurement-*`.
+- Compare cron secrets only with `bearerMatches()` from `src/server/commerce.js`. Never commit personal emails, report links or measurement figures: this repository is public.
+
 ## Publishing
 
 Run `npm test`, commit the change on a branch, push it, open a PR to `main`, and merge. Vercel's Git integration deploys `main` automatically. Verify the resulting production deployment and public URLs. Do not use direct Vercel CLI or API deployments or promotions.

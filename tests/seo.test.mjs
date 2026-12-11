@@ -50,3 +50,14 @@ test('service detail schema matches Spanish content present without JavaScript',
     assert.ok(html.includes(`data-en="${service.scope.en}`), service.slug);
   }
 });
+
+test('security headers are declared for every route and CSP starts in report-only mode', async () => {
+  const config = JSON.parse(await read('vercel.json'));
+  const rule = config.headers.find(({ source }) => source === '/(.*)');
+  const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key.toLowerCase(), value]));
+  assert.equal(headers['x-content-type-options'], 'nosniff');
+  assert.equal(headers['x-frame-options'], 'DENY');
+  assert.match(headers['referrer-policy'], /strict-origin/);
+  assert.match(headers['permissions-policy'], /camera=\(\)/);
+  assert.match(headers['content-security-policy-report-only'], /default-src 'self'.*frame-ancestors 'none'/);
+});

@@ -1,16 +1,8 @@
-import { timingSafeEqual } from 'node:crypto';
-import { db, json, reconcile, sendInquiryNotice } from '../src/server/commerce.js';
-
-function authorized(value, secret) {
-  if (!secret || !value?.startsWith('Bearer ')) return false;
-  const given = Buffer.from(value.slice(7));
-  const expected = Buffer.from(secret);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
+import { bearerMatches, db, json, reconcile, sendInquiryNotice } from '../src/server/commerce.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return json(res, 405, { error: 'Método no permitido' });
-  if (!authorized(req.headers.authorization, process.env.CRON_SECRET)) return json(res, 401, { error: 'No autorizado' });
+  if (!bearerMatches(req.headers.authorization, process.env.CRON_SECRET)) return json(res, 401, { error: 'No autorizado' });
   let sent = 0;
   let failed = 0;
   try {

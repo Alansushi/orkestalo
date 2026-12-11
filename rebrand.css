@@ -55,3 +55,5 @@
 .studio-page a{color:inherit}.studio-page .lang-switch button{color:#17181C}.studio-page .lang-switch button.is-active{color:#343DF0}.mini-demo small{color:#45464C}
 
 .form-feedback{min-height:1.5em;margin-top:16px;font-size:15px;line-height:1.5}.form-success{padding:32px;border:1px solid var(--studio-ink);border-radius:24px;background:#fff}.form-success h3{font-size:30px;margin-bottom:16px}.form-success p{margin-bottom:24px}.studio-form .form-check{display:flex;flex-direction:row;align-items:flex-start;gap:12px;font-size:13px;line-height:1.5;letter-spacing:normal;text-transform:none}.studio-form .form-check input{width:20px;min-width:20px;height:20px;min-height:20px;margin:0;accent-color:var(--studio-blue)}.form-check a{text-decoration:underline}.studio-form button:disabled{opacity:.6;cursor:wait}.studio-form [hidden],.form-success[hidden]{display:none}
+
+.studio-form__trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
