@@ -11,9 +11,11 @@
   },
   "crons": [
     { "path": "/api/retry-notices", "schedule": "0 12 * * *" },
-    { "path": "/api/consultorio-misc", "schedule": "15 12 * * *" },
-    { "path": "/api/measurement-maintenance", "schedule": "0 15 * * *" }
+    { "path": "/api/consultorio-misc", "schedule": "15 12 * * *" }
   ],
+  "schedules": {
+    "measurement-maintenance": { "schedule": "0 9 * * *", "timezone": "America/Mexico_City", "path": "/api/measurement-maintenance", "requestMethod": "GET" }
+  },
   "redirects": [
     {
       "source": "/automatizacion-ia-pymes-latam.html",

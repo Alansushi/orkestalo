@@ -138,18 +138,20 @@ async function allRows(table, query) {
   }
 }
 
-async function reportData(period) {
+export async function reportData(period, siteSlug = null) {
   const previous = new Date(Date.parse(`${period.start}T00:00:00Z`) - 7 * DAY).toISOString().slice(0, 10);
-  const sites = await allRows('measurement_sites', '?active=eq.true&select=id,slug,name,active&order=name.asc');
+  const siteFilter = siteSlug ? `&slug=eq.${encodeURIComponent(siteSlug)}` : '';
+  const sites = await allRows('measurement_sites', `?active=eq.true${siteFilter}&select=id,slug,name,active&order=name.asc`);
   if (!sites.length) return null;
+  const scoped = siteSlug ? `&site_id=eq.${encodeURIComponent(sites[0].id)}` : '';
   const [daily, previousDaily, sources, funnel, connections, rejections] = await Promise.all([
-    allRows('measurement_event_daily', `?select=site_id,day,visits,contact_clicks,form_submits&day=gte.${period.start}&day=lt.${period.end}`),
-    allRows('measurement_event_daily', `?select=site_id,day,visits,contact_clicks,form_submits&day=gte.${previous}&day=lt.${period.start}`),
-    allRows('measurement_source_daily', `?select=site_id,source,visits&day=gte.${period.start}&day=lt.${period.end}`),
-    allRows('measurement_conversions', `?select=site_id,event,key&occurred_at=gte.${localMidnightUtc(period.start)}&occurred_at=lt.${localMidnightUtc(period.end)}`),
-    allRows('measurement_connections', '?select=site_id,provider,last_error'),
+    allRows('measurement_event_daily', `?select=site_id,day,visits,contact_clicks,form_submits${scoped}&day=gte.${period.start}&day=lt.${period.end}`),
+    allRows('measurement_event_daily', `?select=site_id,day,visits,contact_clicks,form_submits${scoped}&day=gte.${previous}&day=lt.${period.start}`),
+    allRows('measurement_source_daily', `?select=site_id,source,visits${scoped}&day=gte.${period.start}&day=lt.${period.end}`),
+    allRows('measurement_conversions', `?select=site_id,event,key${scoped}&occurred_at=gte.${localMidnightUtc(period.start)}&occurred_at=lt.${localMidnightUtc(period.end)}`),
+    allRows('measurement_connections', `?select=site_id,provider,last_error${scoped}`),
     // Dato opcional de calidad: si la tabla aún no existe, el reporte se envía igual.
-    allRows('measurement_rejections', `?select=site_id,reason,total&day=gte.${period.start}&day=lt.${period.end}`).catch(() => []),
+    allRows('measurement_rejections', `?select=site_id,reason,total${scoped}&day=gte.${period.start}&day=lt.${period.end}`).catch(() => []),
   ]);
   return buildWeeklyReport(period, sites, daily, previousDaily, sources, funnel, connections, rejections);
 }

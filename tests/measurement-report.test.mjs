@@ -144,7 +144,8 @@ test('weekly report sends only on Monday in Mexico City', async () => {
 test('daily maintenance runs at 9 AM Mexico City so the Monday report is on time', async () => {
   const {readFile} = await import('node:fs/promises');
   const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
-  assert.equal(config.crons.find(cron=>cron.path==='/api/measurement-maintenance')?.schedule,'0 15 * * *');
+  assert.equal(config.schedules['measurement-maintenance']?.schedule,'0 9 * * *');
+  assert.equal(config.schedules['measurement-maintenance']?.timezone,'America/Mexico_City');
 });
 
 test('rejected events are reported as a data-quality notice per site without exposing any payload', () => {
