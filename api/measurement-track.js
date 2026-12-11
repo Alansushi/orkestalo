@@ -1,9 +1,11 @@
-import { db, json } from '../src/server/commerce.js';
+import { db, json, withinRate } from '../src/server/commerce.js';
 import { countRejection, countryFrom, siteForCapture, validateMeasurement } from '../src/server/measurement.js';
 import { revokeMeasurement } from '../src/server/measurement-revoke.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Método no permitido' });
+  // Generous per-client cap, checked before any validation that writes to the DB.
+  if (!(await withinRate(req, 'measurement', { windowSeconds: 60, limit: 120 }))) return json(res, 429, { error: 'Demasiadas solicitudes' });
   const length = Number(req.headers['content-length'] || 0);
   if (length > 12000) return json(res, 413, { error: 'Lote demasiado grande' });
   let raw = req.body;

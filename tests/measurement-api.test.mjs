@@ -123,3 +123,39 @@ test('a failing rejection counter never changes the response', async () => {
     if (previous.key === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = previous.key;
   }
 });
+
+test('capture refuses a client above the per-minute batch limit before touching measurement tables', async () => {
+  const previous = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SECRET_KEY, salt: process.env.RATE_LIMIT_SALT, fetch: global.fetch };
+  process.env.SUPABASE_URL = 'https://db.example.test';
+  process.env.SUPABASE_SECRET_KEY = 'server-secret';
+  process.env.RATE_LIMIT_SALT = 'test-salt';
+  const calls = [];
+  const counts = new Map();
+  global.fetch = async (url, options) => {
+    calls.push(String(url));
+    if (String(url).includes('rpc/claim_request_rate')) {
+      const args = JSON.parse(options.body);
+      counts.set(args.p_client_hash, (counts.get(args.p_client_hash) || 0) + 1);
+      return new Response(JSON.stringify(counts.get(args.p_client_hash) <= args.p_limit), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  };
+  try {
+    const request = ip => ({ method: 'POST', headers: { origin: 'https://www.draanamora.com.mx', 'x-real-ip': ip }, body: '{}' });
+    for (let index = 0; index < 120; index += 1) await track(request('198.51.100.7'), response());
+    calls.length = 0;
+    const limited = response();
+    await track(request('198.51.100.7'), limited);
+    assert.equal(limited.statusCode, 429);
+    assert.equal(calls.every(call => call.includes('rpc/claim_request_rate')), true);
+    const revoke = response();
+    await track({ ...request('198.51.100.7'), body: JSON.stringify({ site: 'dra-ana-mora', reference: '90c3be77-45f2-4c9b-a8cb-4b12c6c9655b' }) }, revoke);
+    assert.equal(revoke.statusCode, 429);
+    const other = response();
+    await track(request('198.51.100.8'), other);
+    assert.equal(other.statusCode, 400);
+  } finally {
+    global.fetch = previous.fetch;
+    for (const [name, value] of [['SUPABASE_URL', previous.url], ['SUPABASE_SECRET_KEY', previous.key], ['RATE_LIMIT_SALT', previous.salt]]) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+});

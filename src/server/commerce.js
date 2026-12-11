@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const AMOUNT_MXN = 7000;
 export const MARKETING_CONSENT_VERSION = 'propuestas-otros-proyectos-2026-11-09-v1';
@@ -81,6 +81,33 @@ export async function sendInquiryNotice(row) {
     await db('inquiries', { method: 'PATCH', query: `?folio=eq.${encodeURIComponent(row.folio)}`, body: { email_claimed_at: null } });
     throw error;
   }
+}
+
+// Keyed hash of the platform-set client IP; the raw IP is never stored or logged.
+export function clientKey(req) {
+  const key = process.env.RATE_LIMIT_SALT || process.env.CRON_SECRET;
+  const header = req.headers?.['x-real-ip'] || req.headers?.['x-forwarded-for'];
+  const ip = String(Array.isArray(header) ? header[0] : header || '').split(',')[0].trim();
+  if (!key || !ip) return null;
+  return createHmac('sha256', key).update(ip).digest('hex');
+}
+
+// Fails open: a broken limiter must not block real customers.
+export async function withinRate(req, bucket, { windowSeconds, limit }) {
+  const client = clientKey(req);
+  if (!client) return true;
+  try {
+    const allowed = await db('rpc/claim_request_rate', { method: 'POST', body: { p_bucket: bucket, p_client_hash: client, p_window_seconds: windowSeconds, p_limit: limit } });
+    return allowed !== false;
+  } catch (error) {
+    console.error('No se pudo medir el límite por cliente', error);
+    return true;
+  }
+}
+
+export async function sendHeldInquiriesDigest(rows) {
+  const lines = rows.map((row) => `${row.folio} | ${row.name} | ${row.type} | ${row.created_at} | ${row.email || row.phone ? 'con datos de contacto' : 'sin datos de contacto'}`);
+  await sendNotice({ key: `held-digest-${createHash('sha256').update(rows.map((row) => row.folio).join(',')).digest('hex')}`, subject: `${rows.length} consultas retenidas por volumen`, text: `Consultas guardadas durante un pico de solicitudes (sin aviso individual). Revísalas en Supabase.\n\nFolio | Nombre | Tipo | Fecha | Contacto\n${lines.join('\n')}` });
 }
 
 export async function mercado(path) {

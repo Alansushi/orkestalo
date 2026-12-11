@@ -6,6 +6,7 @@ import { setSession } from '../src/server/measurement-auth.js';
 
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const view = await readFile(new URL('../src/measurement/dashboard-view.js', import.meta.url), 'utf8');
+const dashboardScript = await readFile(new URL('../src/measurement/dashboard.js', import.meta.url), 'utf8');
 const viewCss = await readFile(new URL('../src/measurement/dashboard-view.css', import.meta.url), 'utf8');
 
 test('CAMI guest sees only their site and no invitation controls', { skip: process.platform !== 'darwin' }, async () => {
@@ -16,6 +17,7 @@ test('CAMI guest sees only their site and no invitation controls', { skip: proce
     await page.route('**/*', route => {
       const path = new URL(route.request().url()).pathname;
       if (path === '/assets/dashboard-view.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: view });
+      if (path === '/assets/dashboard.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: dashboardScript });
       if (path === '/assets/dashboard-view.css') return route.fulfill({ status: 200, contentType: 'text/css', body: viewCss });
       if (path === '/medicion/') return route.fulfill({ status: 200, contentType: 'text/html', body: html });
       if (path === '/api/measurement-dashboard') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'viewer', sites: [{ id: 'cami', slug: 'engranes-cami', name: 'Engranes CAMI', active: false }], daily: [], sources: [], actions: [], channels: [], connections: [], external: [], funnel: [] }) });
@@ -40,6 +42,7 @@ test('email code needs TOTP before opening the measurement dashboard', { skip: p
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/assets/dashboard-view.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: view });
+      if (url.pathname === '/assets/dashboard.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: dashboardScript });
       if (url.pathname === '/assets/dashboard-view.css') return route.fulfill({ status: 200, contentType: 'text/css', body: viewCss });
       if (url.pathname === '/medicion/') return route.fulfill({ status: 200, contentType: 'text/html', body: html });
       if (url.pathname === '/api/measurement-dashboard') {
@@ -80,6 +83,7 @@ test('first login shows authenticator setup before opening the dashboard', { ski
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/assets/dashboard-view.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: view });
+      if (url.pathname === '/assets/dashboard.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: dashboardScript });
       if (url.pathname === '/assets/dashboard-view.css') return route.fulfill({ status: 200, contentType: 'text/css', body: viewCss });
       if (url.pathname === '/medicion/') return route.fulfill({ status: 200, contentType: 'text/html', body: html });
       if (url.pathname === '/api/measurement-dashboard') {
@@ -122,6 +126,7 @@ test('expired email verification lets the owner restart login', { skip: process.
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/assets/dashboard-view.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: view });
+      if (url.pathname === '/assets/dashboard.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: dashboardScript });
       if (url.pathname === '/assets/dashboard-view.css') return route.fulfill({ status: 200, contentType: 'text/css', body: viewCss });
       if (url.pathname === '/medicion/') return route.fulfill({ status: 200, contentType: 'text/html', body: html });
       if (url.pathname === '/api/measurement-dashboard') return route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
@@ -169,6 +174,7 @@ test('presentation isolates one site and empty sites never show invented zeroes'
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/assets/dashboard-view.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: view });
+      if (url.pathname === '/assets/dashboard.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: dashboardScript });
       if (url.pathname === '/assets/dashboard-view.css') return route.fulfill({ status: 200, contentType: 'text/css', body: viewCss });
       if (url.pathname === '/medicion/') return route.fulfill({ status: 200, contentType: 'text/html', body: html });
       if (url.pathname === '/api/measurement-dashboard') return route.fulfill({ status: loggedIn ? 200 : 401, contentType: 'application/json', body: JSON.stringify(data) });
