@@ -1,6 +1,7 @@
 {
   "devCommand": "node scripts/serve.mjs",
   "functions": {
+    "api/ana-report-poc.js": { "experimentalTriggers": [{ "type": "schedule/v1beta" }] },
     "api/measurement-maintenance.js": { "maxDuration": 60 },
     "api/consultorio.js": { "maxDuration": 60 },
     "api/consultorio-misc.js": { "maxDuration": 60 }
@@ -14,6 +15,9 @@
     { "path": "/api/consultorio-misc", "schedule": "15 12 * * *" },
     { "path": "/api/measurement-maintenance", "schedule": "0 15 * * *" }
   ],
+  "schedules": {
+    "ana-report-poc": { "schedule": "15 9 * * 1", "timezone": "America/Mexico_City", "function": "api/ana-report-poc" }
+  },
   "redirects": [
     {
       "source": "/automatizacion-ia-pymes-latam.html",

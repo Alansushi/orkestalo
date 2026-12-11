@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { anaReportHtml, anaReportText, prepareAnaReport, sendAnaReportPreview } from '../src/server/measurement-client-report.js';
 import { reportData, weeklyPeriod } from '../src/server/measurement-report.js';
+import { fetchAnaPayments } from '../src/server/measurement-ana-payments.js';
 
 const period = weeklyPeriod(new Date('2026-12-07T15:00:00Z'));
 const example = {
@@ -9,35 +10,50 @@ const example = {
   sites: [{ status: 'con datos', name: 'Dra. Ana Mora', metrics: { visits: 24, contactClicks: 3, formSubmits: 1, bookings: 2, approvedPayments: 1, confirmedAppointments: 1 }, comparison: { visits: 20 }, sources: [{ source: 'google', visits: 12 }, { source: 'directo', visits: 8 }] }],
   quality: [],
 };
+const payments = { periodStart: period.start, periodEnd: period.end, approvedCount: 3, grossApprovedMxn: 1500, refundedMxn: 500, chargedBackMxn: 0, retainedAfterReversalsMxn: 1000 };
 
 test('Ana report contains only her metrics and defines approved deposits precisely', () => {
-  const text = anaReportText(example);
+  const text = anaReportText(example, payments);
   assert.match(text, /24 visitas|Visitas: 24/);
-  assert.match(text, /Anticipos aprobados y verificados: 1/);
-  assert.match(text, /no ingresos netos ni pagos en consultorio/);
-  assert.doesNotMatch(text, /Fernanda|CAMI|paciente/i);
-  assert.match(anaReportHtml(example), /google: <strong>12<\/strong>/);
+  assert.match(text, /Anticipos aprobados: 3/);
+  assert.match(text, /Importe bruto aprobado: \$1,500\.00/);
+  assert.match(text, /Pagos observados por la medición: 1/);
+  assert.doesNotMatch(text, /Fernanda|CAMI|PacienteDemo/i);
+  assert.match(anaReportHtml(example, payments), /google: <strong>12<\/strong>/);
 });
 
 test('manually entered ChatGPT insights are separate and escaped in HTML', () => {
   const insights = { period: 'Últimos 28 días', mentions: 3, websiteClicks: 1, topics: ['ortodoncia <script>'] };
-  const html = anaReportHtml(example, insights);
+  const html = anaReportHtml(example, payments, insights);
   assert.match(html, /Businesses in ChatGPT/);
   assert.match(html, /ortodoncia &lt;script&gt;/);
   assert.doesNotMatch(html, /ortodoncia <script>/);
-  assert.match(anaReportText(example, insights), /Datos transcritos manualmente/);
+  assert.match(anaReportText(example, payments, insights), /Datos transcritos manualmente/);
 });
 
-test('preview stays unready when Ana has no verified site data', async () => {
+test('preview stays unready when Ana has no registered site and labels missing visit data', async () => {
   assert.deepEqual(await prepareAnaReport(new Date('2026-12-07T15:00:00Z'), { load: async () => null }), { ready: false, reason: 'site_inactive_or_missing' });
-  assert.deepEqual(await prepareAnaReport(new Date('2026-12-07T15:00:00Z'), { load: async () => ({ ...example, sites: [{ ...example.sites[0], status: 'sin datos' }] }) }), { ready: false, reason: 'no_visit_data' });
-  const prepared = await prepareAnaReport(new Date('2026-12-07T15:00:00Z'), { load: async (_period, slug) => {
+  const missing = await prepareAnaReport(new Date('2026-12-07T15:00:00Z'), { loadPayments: async () => payments, load: async () => ({ ...example, sites: [{ ...example.sites[0], status: 'sin datos' }] }) });
+  assert.equal(missing.ready, true);
+  assert.match(missing.text, /sin medición registrada/);
+  const prepared = await prepareAnaReport(new Date('2026-12-07T15:00:00Z'), { loadPayments: async () => payments, load: async (_period, slug) => {
     assert.equal(slug, 'dra-ana-mora');
     return example;
   } });
   assert.equal(prepared.ready, true);
   assert.equal(prepared.period, '2026-11-30');
   assert.match(prepared.subject, /Dra\. Ana Mora/);
+});
+
+test('signed payment fetch rejects failures instead of sending a report with zero cobros', async () => {
+  const result = await fetchAnaPayments(period, { secret: 'shared', now: 1234567890000, fetcher: async (url, options) => {
+    assert.equal(url.searchParams.get('start'), period.start);
+    assert.equal(url.searchParams.get('end'), period.end);
+    assert.match(options.headers['x-orkesta-signature'], /^[a-f0-9]{64}$/);
+    return Response.json(payments);
+  } });
+  assert.deepEqual(result, payments);
+  await assert.rejects(fetchAnaPayments(period, { secret: 'shared', fetcher: async () => new Response('', { status: 503 }) }), /503/);
 });
 
 test('Ana data queries are scoped by site ID before aggregation', async () => {
@@ -82,4 +98,11 @@ test('POC mail can only go to Orkestalo and uses a separate idempotency key', as
     if (old.key === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = old.key;
     if (old.from === undefined) delete process.env.ORKESTA_EMAIL_FROM; else process.env.ORKESTA_EMAIL_FROM = old.from;
   }
+});
+
+test('POC schedule targets a private function on Monday in Mexico City', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.deepEqual(config.functions['api/ana-report-poc.js'].experimentalTriggers, [{ type: 'schedule/v1beta' }]);
+  assert.deepEqual(config.schedules['ana-report-poc'], { schedule: '15 9 * * 1', timezone: 'America/Mexico_City', function: 'api/ana-report-poc' });
 });
