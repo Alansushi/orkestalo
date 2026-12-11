@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   let sent = 0;
   let failed = 0;
   try {
-    const inquiries = await db('inquiries', { query: '?email_sent_at=is.null&select=*&order=created_at.asc&limit=100' });
+    const inquiries = await db('inquiries', { query: '?email_sent_at=is.null&notice_held=is.false&select=*&order=created_at.asc&limit=100' });
     for (const inquiry of inquiries) {
       try { if (await sendInquiryNotice(inquiry)) sent++; } catch (error) { failed++; console.error('No se pudo reintentar el aviso de consulta', error); }
     }
