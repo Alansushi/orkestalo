@@ -253,7 +253,7 @@ test('daily retry sends saved inquiry after an email outage and requires a secre
   });
 });
 
-test('contact ignores honeypot submissions and throttles floods', async () => {
+test('contact ignores honeypot submissions and keeps leads but skips email during floods', async () => {
   const services = fakeServices();
   await withServices(services, async () => {
     const trap = response();
@@ -264,8 +264,10 @@ test('contact ignores honeypot submissions and throttles floods', async () => {
     for (let index = 0; index < 31; index += 1) services.inquiries.set(`FLOOD${index}`, { folio: `FLOOD${index}`, created_at: new Date().toISOString() });
     const flooded = response();
     await contact({ method: 'POST', body: { name: 'Ana', type: 'sitio-web', description: 'Quiero un sitio para mi negocio.' } }, flooded);
-    assert.equal(flooded.statusCode, 429);
-    assert.equal(services.inquiries.size, 31);
+    assert.equal(flooded.statusCode, 201);
+    assert.equal(flooded.body.emailSent, false);
+    assert.equal(services.inquiries.size, 32);
+    assert.equal(services.emails.length, 0);
   });
 });
 

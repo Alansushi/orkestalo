@@ -29,7 +29,7 @@ npm test
 ## Security
 
 - `vercel.json` declares security headers for every route. The CSP is **report-only** on purpose: `public/medicion/index.html` still has an inline module script, which an enforced `script-src 'self'` would block. Move it to an external file in `assets/` before switching to `Content-Security-Policy`.
-- `/api/contact` has a honeypot field (`company_website`) and a global ceiling of 30 inquiries per 10 minutes. Add real rate limiting in Vercel Firewall for `/api/contact` and `/api/measurement-*`.
+- `/api/contact` has a honeypot field (`company_website`) and a global flood ceiling of 30 inquiries per 10 minutes: past it the inquiry is still saved but the immediate email is skipped (the daily `retry-notices` cron sends at most 100 pending notices). Add real rate limiting in Vercel Firewall for `/api/contact` and `/api/measurement-*`.
 - Compare cron secrets only with `bearerMatches()` from `src/server/commerce.js`. Never commit personal emails, report links or measurement figures: this repository is public.
 
 ## Publishing
