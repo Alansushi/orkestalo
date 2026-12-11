@@ -3,6 +3,12 @@ import { fetchAnaPayments } from './measurement-ana-payments.js';
 
 export const ANA_SITE_SLUG = 'dra-ana-mora';
 
+export function isAnaReportDue(now = new Date(), initialDate = process.env.MEASUREMENT_ANA_POC_INITIAL_DATE) {
+  const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const monday = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', weekday: 'short' }).format(now) === 'Mon';
+  return monday || initialDate === local;
+}
+
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const number = value => new Intl.NumberFormat('es-MX').format(value);
 const money = value => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(value);

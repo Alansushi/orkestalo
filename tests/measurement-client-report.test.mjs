@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { anaReportHtml, anaReportText, prepareAnaReport, sendAnaReportPreview } from '../src/server/measurement-client-report.js';
+import { anaReportHtml, anaReportText, prepareAnaReport, sendAnaReportPreview, isAnaReportDue } from '../src/server/measurement-client-report.js';
 import { reportData, weeklyPeriod } from '../src/server/measurement-report.js';
 import { fetchAnaPayments } from '../src/server/measurement-ana-payments.js';
 
@@ -100,9 +100,12 @@ test('POC mail can only go to Orkestalo and uses a separate idempotency key', as
   }
 });
 
-test('POC schedule targets a private function on Monday in Mexico City', async () => {
+test('POC reuses maintenance schedule without adding a thirteenth function', async () => {
   const { readFile } = await import('node:fs/promises');
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.deepEqual(config.functions['api/ana-report-poc.js'].experimentalTriggers, [{ type: 'schedule/v1beta' }]);
-  assert.deepEqual(config.schedules['ana-report-poc'], { schedule: '15 9 * * 1', timezone: 'America/Mexico_City', function: 'api/ana-report-poc' });
+  assert.equal(config.crons.some(cron => cron.path === '/api/measurement-maintenance'), false);
+  assert.deepEqual(config.schedules['measurement-maintenance'], { schedule: '0 9 * * *', timezone: 'America/Mexico_City', path: '/api/measurement-maintenance', requestMethod: 'GET' });
+  assert.equal(isAnaReportDue(new Date('2026-12-11T20:00:00Z'), '2026-12-11'), true);
+  assert.equal(isAnaReportDue(new Date('2026-12-12T20:00:00Z'), '2026-12-11'), false);
+  assert.equal(isAnaReportDue(new Date('2026-12-14T15:00:00Z'), '2026-12-11'), true);
 });
