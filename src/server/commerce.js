@@ -83,9 +83,18 @@ export async function sendInquiryNotice(row) {
   }
 }
 
+let keyWarned = false;
+export const resetRateKeyWarning = () => { keyWarned = false; };
+function rateSecret() {
+  const key = process.env.RATE_LIMIT_SALT || process.env.CRON_SECRET;
+  // Once per function instance: a silent fail-open limiter is invisible, a log line per request would flood.
+  if (!key && !keyWarned) { keyWarned = true; console.error('Límite por cliente desactivado: falta RATE_LIMIT_SALT'); }
+  return key;
+}
+
 // Keyed hash of the platform-set client IP; the raw IP is never stored or logged.
 export function clientKey(req) {
-  const key = process.env.RATE_LIMIT_SALT || process.env.CRON_SECRET;
+  const key = rateSecret();
   const header = req.headers?.['x-real-ip'] || req.headers?.['x-forwarded-for'];
   const ip = String(Array.isArray(header) ? header[0] : header || '').split(',')[0].trim();
   if (!key || !ip) return null;
@@ -94,7 +103,7 @@ export function clientKey(req) {
 
 // Keyed hash of an arbitrary identifier (email, clinic id...); the raw value is never stored in request_rate.
 export function rateKey(value) {
-  const key = process.env.RATE_LIMIT_SALT || process.env.CRON_SECRET;
+  const key = rateSecret();
   if (!key || !value) return null;
   return createHmac('sha256', key).update(String(value)).digest('hex');
 }

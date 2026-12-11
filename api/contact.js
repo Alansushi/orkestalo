@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   let held = false;
   try {
     const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-    held = (await db('inquiries', { query: `?created_at=gte.${encodeURIComponent(since)}&select=id&limit=${HELD_ABOVE + 1}` })).length > HELD_ABOVE;
+    held = (await db('inquiries', { query: `?created_at=gte.${encodeURIComponent(since)}&select=folio&limit=${HELD_ABOVE + 1}` })).length > HELD_ABOVE;
   } catch (error) {
     console.error('No se pudo medir el ritmo de consultas', error);
   }

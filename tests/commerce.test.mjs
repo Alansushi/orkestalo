@@ -5,11 +5,18 @@ import contact from '../api/contact.js';
 import webhook from '../api/mercado-pago-webhook.js';
 import orderStatus from '../api/order-status.js';
 import retryNotices from '../api/retry-notices.js';
-import { MARKETING_CONSENT_VERSION, db, verifyMercadoSignature } from '../src/server/commerce.js';
+import { MARKETING_CONSENT_VERSION, db, resetRateKeyWarning, verifyMercadoSignature } from '../src/server/commerce.js';
 
 function response() {
   return { statusCode: 200, headers: {}, setHeader(name, value) { this.headers[name] = value; }, end(value) { this.body = JSON.parse(value); } };
 }
+
+// Real columns, from supabase/migrations: the fake must reject what PostgREST would reject.
+const consent = ['marketing_consent', 'marketing_consented_at', 'marketing_consent_version'];
+const tableColumns = {
+  inquiries: ['folio', 'name', 'email', 'phone', 'type', 'description', 'budget', 'date', 'reference', 'created_at', 'email_claimed_at', 'email_sent_at', 'notice_held', ...consent],
+  orders: ['folio', 'name', 'email', 'whatsapp', 'business', 'amount_mxn', 'terms_version', 'accepted_terms_at', 'status', 'mp_order_id', 'mp_status_detail', 'created_at', 'email_claimed_at', 'email_sent_at', ...consent],
+};
 
 function fakeServices({ failRate = false, failDb = false, failEmail = false, mpStatus = 'created', mpDetail = 'created' } = {}) {
   const inquiries = new Map();
@@ -48,6 +55,11 @@ function fakeServices({ failRate = false, failDb = false, failEmail = false, mpS
         Object.assign(row, JSON.parse(options.body));
         return Response.json([row]);
       }
+      const columns = table === 'orders' ? tableColumns.orders : tableColumns.inquiries;
+      const select = (parsed.searchParams.get('select') || '*').split(',');
+      const filters = [...parsed.searchParams.keys()].filter((name) => !['select', 'order', 'limit', 'offset', 'or'].includes(name));
+      const unknown = [...select.filter((name) => name !== '*'), ...filters].filter((name) => !columns.includes(name));
+      if (unknown.length) return Response.json({ message: `column ${table}.${unknown[0]} does not exist` }, { status: 400 });
       if (parsed.searchParams.has('created_at')) return Response.json([...map.values()]);
       if (parsed.searchParams.has('email_sent_at')) return Response.json([...map.values()].filter((row) => !row.email_sent_at && (!parsed.searchParams.has('notice_held') || (parsed.searchParams.get('notice_held') === 'is.true') === (row.notice_held === true)) && (!parsed.searchParams.has('status') || row.status === parsed.searchParams.get('status').slice(3))));
       const field = parsed.searchParams.has('mp_order_id') ? 'mp_order_id' : 'folio';
@@ -413,4 +425,21 @@ test('bearerMatches compares cron secrets without accepting wrong or missing one
   const { bearerMatches } = await import('../src/server/commerce.js');
   assert.equal(bearerMatches('Bearer abc123', 'abc123'), true);
   for (const [header, secret] of [['Bearer abc124', 'abc123'], ['Bearer abc', 'abc123'], ['abc123', 'abc123'], [undefined, 'abc123'], ['Bearer abc123', ''], ['Bearer ', '']]) assert.equal(bearerMatches(header, secret), false);
+});
+
+test('missing rate-limit key is logged once and requests are still accepted', async () => {
+  const services = fakeServices();
+  const saved = { salt: process.env.RATE_LIMIT_SALT, cron: process.env.CRON_SECRET };
+  await withServices(services, async () => {
+    delete process.env.RATE_LIMIT_SALT; delete process.env.CRON_SECRET;
+    resetRateKeyWarning();
+    const originalError = console.error, logged = [];
+    console.error = (...args) => logged.push(args.join(' '));
+    try {
+      for (let i = 0; i < 3; i++) { const res = response(); await contact(fromClient('203.0.113.9'), res); assert.equal(res.statusCode, 201); }
+    } finally { console.error = originalError; for (const [key, value] of [['RATE_LIMIT_SALT', saved.salt], ['CRON_SECRET', saved.cron]]) if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    assert.deepEqual(logged.filter((line) => line.includes('Límite por cliente desactivado')), ['Límite por cliente desactivado: falta RATE_LIMIT_SALT']);
+    assert.equal(services.rates.size, 0);
+    assert.doesNotMatch(logged.join('\n'), /203\.0\.113/);
+  });
 });
