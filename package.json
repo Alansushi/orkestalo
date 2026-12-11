@@ -10,11 +10,11 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
-    "playwright-core": "^1.64.1"
+    "playwright-core": "^1.66.0"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
-    "@vercel/functions": "^3.11.0",
-    "svix": "2.10.0"
+    "@vercel/functions": "^3.13.0",
+    "svix": "^2.11.2"
   }
 }

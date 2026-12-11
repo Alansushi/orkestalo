@@ -1,18 +1,38 @@
 {
   "devCommand": "node scripts/serve.mjs",
   "functions": {
-    "api/measurement-maintenance.js": { "maxDuration": 60 },
-    "api/consultorio.js": { "maxDuration": 60 },
-    "api/consultorio-misc.js": { "maxDuration": 60 }
+    "api/measurement-maintenance.js": {
+      "maxDuration": 60
+    },
+    "api/consultorio.js": {
+      "maxDuration": 60
+    },
+    "api/consultorio-misc.js": {
+      "maxDuration": 60
+    }
   },
   "proxy": {
     "entrypoint": "proxy.js",
-    "matcher": ["/buen-fin-2026", "/buen-fin-2026/:path*", "/terminos-buen-fin-2026", "/terminos-buen-fin-2026/:path*"]
+    "matcher": [
+      "/buen-fin-2026",
+      "/buen-fin-2026/:path*",
+      "/terminos-buen-fin-2026",
+      "/terminos-buen-fin-2026/:path*"
+    ]
   },
   "crons": [
-    { "path": "/api/retry-notices", "schedule": "0 12 * * *" },
-    { "path": "/api/consultorio-misc", "schedule": "15 12 * * *" },
-    { "path": "/api/measurement-maintenance", "schedule": "0 15 * * *" }
+    {
+      "path": "/api/retry-notices",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/consultorio-misc",
+      "schedule": "15 12 * * *"
+    },
+    {
+      "path": "/api/measurement-maintenance",
+      "schedule": "0 15 * * *"
+    }
   ],
   "redirects": [
     {
@@ -20,16 +40,87 @@
       "destination": "/servicios/automatizacion-ia/",
       "permanent": true
     },
-    { "source": "/agentes-ia-claude.html", "destination": "/servicios/automatizacion-ia/", "permanent": true },
-    { "source": "/automatizacion-ia-para-empresas.html", "destination": "/servicios/automatizacion-ia/", "permanent": true },
-    { "source": "/automatizacion-n8n.html", "destination": "/servicios/automatizacion-ia/", "permanent": true },
-    { "source": "/automatizacion-whatsapp-negocios.html", "destination": "/servicios/automatizacion-ia/", "permanent": true },
-    { "source": "/casos-de-uso.html", "destination": "/proyectos/", "permanent": true },
-    { "source": "/integraciones-mercado-pago.html", "destination": "/servicios/automatizacion-ia/", "permanent": true },
-    { "source": "/orquestacion-agentes.html", "destination": "/servicios/automatizacion-ia/", "permanent": true },
-    { "source": "/por-que-orkesta.html", "destination": "/", "permanent": true },
-    { "source": "/preguntas-frecuentes.html", "destination": "/", "permanent": true },
-    { "source": "/procesamiento-documentos-ia.html", "destination": "/servicios/automatizacion-ia/", "permanent": true },
-    { "source": "/sobre-orkesta.html", "destination": "/", "permanent": true }
+    {
+      "source": "/agentes-ia-claude.html",
+      "destination": "/servicios/automatizacion-ia/",
+      "permanent": true
+    },
+    {
+      "source": "/automatizacion-ia-para-empresas.html",
+      "destination": "/servicios/automatizacion-ia/",
+      "permanent": true
+    },
+    {
+      "source": "/automatizacion-n8n.html",
+      "destination": "/servicios/automatizacion-ia/",
+      "permanent": true
+    },
+    {
+      "source": "/automatizacion-whatsapp-negocios.html",
+      "destination": "/servicios/automatizacion-ia/",
+      "permanent": true
+    },
+    {
+      "source": "/casos-de-uso.html",
+      "destination": "/proyectos/",
+      "permanent": true
+    },
+    {
+      "source": "/integraciones-mercado-pago.html",
+      "destination": "/servicios/automatizacion-ia/",
+      "permanent": true
+    },
+    {
+      "source": "/orquestacion-agentes.html",
+      "destination": "/servicios/automatizacion-ia/",
+      "permanent": true
+    },
+    {
+      "source": "/por-que-orkesta.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/preguntas-frecuentes.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/procesamiento-documentos-ia.html",
+      "destination": "/servicios/automatizacion-ia/",
+      "permanent": true
+    },
+    {
+      "source": "/sobre-orkesta.html",
+      "destination": "/",
+      "permanent": true
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        },
+        {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        }
+      ]
+    }
   ]
 }

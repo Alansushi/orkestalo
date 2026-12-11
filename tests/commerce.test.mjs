@@ -34,6 +34,7 @@ function fakeServices({ failDb = false, failEmail = false, mpStatus = 'created',
         Object.assign(row, JSON.parse(options.body));
         return Response.json([row]);
       }
+      if (parsed.searchParams.has('created_at')) return Response.json([...map.values()]);
       if (parsed.searchParams.has('email_sent_at')) return Response.json([...map.values()].filter((row) => !row.email_sent_at && (!parsed.searchParams.has('status') || row.status === parsed.searchParams.get('status').slice(3))));
       const field = parsed.searchParams.has('mp_order_id') ? 'mp_order_id' : 'folio';
       const value = parsed.searchParams.get(field).slice(3);
@@ -250,4 +251,58 @@ test('daily retry sends saved inquiry after an email outage and requires a secre
     assert.equal(services.inquiries.get(created.body.folio).email_sent_at !== undefined, true);
     assert.equal(services.emails.length, 1);
   });
+});
+
+test('contact ignores honeypot, holds notices during floods and refuses writes past the hard ceiling', async () => {
+  const services = fakeServices();
+  await withServices(services, async () => {
+    const input = { name: 'Ana', type: 'sitio-web', description: 'Quiero un sitio para mi negocio.' };
+    const trap = response();
+    await contact({ method: 'POST', body: { ...input, company_website: 'https://spam.example' } }, trap);
+    assert.equal(trap.statusCode, 201);
+    assert.equal(services.inquiries.size, 0);
+    const normal = response();
+    await contact({ method: 'POST', body: input }, normal);
+    assert.equal(services.inquiries.get(normal.body.folio).notice_held, undefined);
+    assert.equal(services.emails.length, 1);
+    for (let index = 0; index < 31; index += 1) services.inquiries.set(`FLOOD${index}`, { folio: `FLOOD${index}`, created_at: new Date().toISOString() });
+    const flooded = response();
+    await contact({ method: 'POST', body: input }, flooded);
+    assert.equal(flooded.statusCode, 201);
+    assert.equal(flooded.body.emailSent, false);
+    assert.equal(services.inquiries.get(flooded.body.folio).notice_held, true);
+    assert.equal(services.emails.length, 1);
+    for (let index = 31; index < 301; index += 1) services.inquiries.set(`FLOOD${index}`, { folio: `FLOOD${index}`, created_at: new Date().toISOString() });
+    const size = services.inquiries.size;
+    const refused = response();
+    await contact({ method: 'POST', body: input }, refused);
+    assert.equal(refused.statusCode, 429);
+    assert.equal(services.inquiries.size, size);
+  });
+});
+
+test('contact holds the notice when the request rate cannot be measured', async () => {
+  const services = fakeServices();
+  await withServices(services, async () => {
+    const fetchWithRateFailure = globalThis.fetch;
+    globalThis.fetch = (url, options = {}) => new URL(url).searchParams.has('created_at') ? Promise.reject(new Error('rate lookup down')) : fetchWithRateFailure(url, options);
+    const res = response();
+    await contact({ method: 'POST', body: { name: 'Ana', type: 'sitio-web', description: 'Quiero un sitio para mi negocio.' } }, res);
+    assert.equal(res.statusCode, 201);
+    assert.equal(services.inquiries.get(res.body.folio).notice_held, true);
+    assert.equal(services.emails.length, 0);
+  });
+});
+
+test('retry job skips held inquiries and the migration adds the flag', async () => {
+  const source = await (await import('node:fs/promises')).readFile(new URL('../api/retry-notices.js', import.meta.url), 'utf8');
+  assert.match(source, /notice_held=is\.false/);
+  const migration = await (await import('node:fs/promises')).readFile(new URL('../supabase/migrations/20261210120000_inquiry_notice_hold.sql', import.meta.url), 'utf8');
+  assert.match(migration, /add column if not exists notice_held boolean not null default false/);
+});
+
+test('bearerMatches compares cron secrets without accepting wrong or missing ones', async () => {
+  const { bearerMatches } = await import('../src/server/commerce.js');
+  assert.equal(bearerMatches('Bearer abc123', 'abc123'), true);
+  for (const [header, secret] of [['Bearer abc124', 'abc123'], ['Bearer abc', 'abc123'], ['abc123', 'abc123'], [undefined, 'abc123'], ['Bearer abc123', ''], ['Bearer ', '']]) assert.equal(bearerMatches(header, secret), false);
 });
