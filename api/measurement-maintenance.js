@@ -33,6 +33,7 @@ export default async function handler(req, res) {
     const now = new Date();
     const [retainedSites, syncedSites, report] = await Promise.all([pruneExpiredData(), syncActiveSites(), sendWeeklyReport(now)]);
     const anaPreview = isAnaReportDue(now) ? await sendAnaReportPreview(now) : { sent: false, reason: 'not_due' };
+    console.info('Resultado del POC de Ana', { sent: anaPreview.sent === true, reason: anaPreview.reason || null, period: anaPreview.period || null, messageId: anaPreview.messageId || null });
     outcome = 'success';
     return json(res, 200, { ok: true, retainedSites, syncedSites, report, anaPreview });
   } catch (error) {
