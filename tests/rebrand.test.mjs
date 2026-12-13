@@ -57,6 +57,61 @@ test('published case pages have no construction warning, and previews have no ca
   for (const slug of ['aranza-y-mateo', 'clinica-alvora']) await assert.rejects(access(new URL(`../public/proyectos/${slug}/index.html`, import.meta.url)));
 });
 
+test('GRAFIK leads with verified outcomes while keeping detailed figures in local evidence', async () => {
+  const { projects } = await import('../src/rebrand/data.mjs');
+  const grafik = projects.find(({ slug }) => slug === 'grafik');
+  assert.equal(grafik.evidence, true);
+  assert.doesNotMatch(await read('public/assets/rebrand.js'), /docs\.google\.com\/spreadsheets|whatsappSessions/);
+  for (const page of ['public/index.html', 'public/proyectos/index.html']) {
+    const html = await read(page);
+    assert.match(html, /Cada semana, nuevos clientes encuentran GRAFIK en línea/);
+    assert.match(html, /Every week, new customers find GRAFIK online/);
+  }
+  const html = await read('public/proyectos/grafik/index.html');
+  const evidence = html.match(/<section class="studio-section studio-section--paper case-evidence"[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert.ok(evidence);
+  assert.ok(html.indexOf('case-evidence"') < html.indexOf('class="studio-wrap case-grid"'), 'GRAFIK story precedes the screenshot');
+  assert.match(html, /Del trabajo impreso al contacto directo/);
+  for (const text of ['cada ruta del sitio lleva al cliente a solicitar su cotización en pocos pasos', 'Cada semana, nuevos clientes encuentran GRAFIK en línea', 'ya recibe tráfico desde Google y Bing, lo que lo posiciona como una vía de captación propia', 'Contacto directo, todos los meses', 'decenas de visitantes dan el paso de escribir por WhatsApp', 'como ChatGPT ya aporta nuevas visitas y contactos', 'En GRAFIK ese canal ya funciona: los clientes encuentran el catálogo, usan el Estudio y piden su cotización por WhatsApp']) assert.ok(evidence.includes(text), text);
+  assert.doesNotMatch(evidence, /case-evidence__fineprint|322|431|2026-12-08|Hobby|rutas principales/);
+});
+
+test('project cases share the GRAFIK layout: story first, then screenshot, closing paragraph and live-site button', async () => {
+  const cases = {
+    'diego-y-giselle': ['Toda la boda en un solo lugar.', 'La boda fue el 5 de septiembre de 2026.', 'All of the wedding in one place.'],
+    'engranes-cami': ['Cada servicio claro desde el primer vistazo.', 'Con más de 30 años de experiencia como respaldo', 'Every service clear at first glance.'],
+    'dra-fernanda-suaste': ['Del dolor de muela a una cita con confianza.', 'un botón directo para agendar', 'From a toothache to an appointment with confidence.'],
+    'dra-ana-mora': ['Elige tu tratamiento y agenda en minutos.', 'los pasos de la primera consulta', 'Choose your treatment and book in minutes.'],
+  };
+  for (const [slug, texts] of Object.entries(cases)) {
+    const html = await read(`public/proyectos/${slug}/index.html`);
+    for (const text of texts) assert.ok(html.includes(text), `${slug}: ${text}`);
+    assert.ok(html.indexOf('case-story-title') < html.indexOf('class="studio-wrap case-grid"'), `${slug}: story precedes the screenshot`);
+    assert.match(html, /Ver sitio en línea/);
+    assert.match(html, /View live site/);
+    assert.match(html, /Captura de la página de inicio\. Se omiten datos privados\./);
+    assert.doesNotMatch(html, /Visitar sitio público/);
+  }
+});
+
+test('other project cases lead with a concrete use and a project-specific next step', async () => {
+  const { projects } = await import('../src/rebrand/data.mjs');
+  for (const project of projects.filter(({ status, slug }) => status === 'published' && slug !== 'grafik')) {
+    assert.ok(project.headline?.es && project.headline?.en, `${project.slug}: headline in both languages`);
+    assert.ok(project.nextStep?.title?.es && project.nextStep?.title?.en, `${project.slug}: next step title`);
+    assert.ok(project.nextStep?.button?.es && project.nextStep?.button?.en, `${project.slug}: next step button`);
+    const html = await read(`public/proyectos/${project.slug}/index.html`);
+    for (const field of [project.summary, project.detail, project.headline, project.nextStep.title, project.nextStep.button]) {
+      assert.ok(html.includes(field.es) && html.includes(field.en), `${project.slug}: bilingual copy`);
+    }
+    assert.match(html, new RegExp(`href="/contacto/\\?referencia=${project.slug}"`));
+    assert.doesNotMatch(html, /sin prometer resultados médicos|no medical outcomes are claimed|la captura muestra solo la portada|the capture shows the homepage only/i);
+  }
+  const preview = projects.find(({ slug }) => slug === 'clinica-alvora');
+  assert.match(preview.summary.es, /vista previa/i);
+  assert.doesNotMatch(preview.summary.es, /pacientes|consultas|resultados/);
+});
+
 test('contact page offers native autofill, saved inquiry and optional WhatsApp', async () => {
   const home = await read('public/index.html');
   const contact = await read('public/contacto/index.html');

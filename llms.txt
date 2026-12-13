@@ -11,4 +11,13 @@
 - [Automatización e IA](https://www.orkestalo.com/servicios/automatizacion-ia/): flujos que conectan conversaciones, documentos y sistemas.
 - [Contacto](https://www.orkestalo.com/contacto/): permite consultar por contenido visual para el sitio, contenido recurrente para redes o ambos. Guarda la consulta con folio; abrir WhatsApp después es opcional.
 
+## Proyectos publicados
+
+- [GRAFIK](https://www.orkestalo.com/proyectos/grafik/): sitio de imprenta que reúne trabajos, servicios y catálogos, con un Estudio para visualizar productos y rutas para solicitar cotización.
+- [Dra. Ana Mora](https://www.orkestalo.com/proyectos/dra-ana-mora/): sitio de ortodoncia, alineadores y odontología general, con agenda en línea, perfil de la especialista, ubicación y pasos de la primera consulta.
+- [Diego & Giselle](https://www.orkestalo.com/proyectos/diego-y-giselle/): invitación web de boda con historia de la pareja, itinerario, sede, mapa y confirmación de asistencia. La boda fue el 5 de septiembre de 2026; el sitio sigue en línea como ejemplo.
+- [Dra. Fernanda Suaste](https://www.orkestalo.com/proyectos/dra-fernanda-suaste/): sitio de endodoncia que explica valoración, tratamiento de conductos, retratamientos y traumatismos, con perfil de la doctora y botón para agendar.
+- [Expression Gráfica](https://www.orkestalo.com/proyectos/expression-grafica/): catálogo de impresión offset y digital con fotografías de producción y ruta de contacto.
+- [Engranes CAMI](https://www.orkestalo.com/proyectos/engranes-cami/): portada industrial para fabricación, maquinado y reparación de reductores, orientada a preparar una cotización.
+
 Los proyectos publicados enlazan sus sitios públicos desde sus fichas. Las demostraciones de la portada son simulaciones locales.

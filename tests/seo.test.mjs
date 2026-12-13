@@ -50,3 +50,43 @@ test('service detail schema matches Spanish content present without JavaScript',
     assert.ok(html.includes(`data-en="${service.scope.en}`), service.slug);
   }
 });
+
+test('indexable pages expose WebSite, breadcrumbs, bounded meta and social metadata', async () => {
+  for (const route of routePaths.filter((route) => route !== '/aviso-de-privacidad/')) {
+    const html = await read(htmlPath(route));
+    const nodes = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(([, block]) => JSON.parse(block)['@graph']);
+    assert.ok(nodes.some((node) => node['@type'] === 'WebSite' && node['@id'] === `${origin}/#website`), route);
+    const crumbs = nodes.find((node) => node['@type'] === 'BreadcrumbList');
+    if (route === '/') assert.equal(crumbs, undefined, route);
+    else {
+      assert.ok(crumbs, route);
+      assert.equal(crumbs.itemListElement[0].item, `${origin}/`, route);
+      assert.equal(crumbs.itemListElement.at(-1).item, `${origin}${route}`, route);
+    }
+    const description = html.match(/<meta name="description" content="([^"]+)"/)[1];
+    assert.ok(description.length >= 50 && description.length <= 160, `${route}: description ${description.length}`);
+    assert.ok(html.match(/<title>([^<]+)<\/title>/)[1].length <= 70, `${route}: title length`);
+    for (const tag of ['og:site_name', 'og:locale', 'og:image:alt', 'twitter:title', 'twitter:image']) assert.match(html, new RegExp(`(?:property|name)="${tag}"`), `${route}: ${tag}`);
+  }
+});
+
+test('home FAQPage schema mirrors the visible questions and answers', async () => {
+  const html = await read('public/index.html');
+  const faq = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(([, block]) => JSON.parse(block)['@graph']).find((node) => node['@type'] === 'FAQPage');
+  assert.ok(faq && faq.mainEntity.length >= 3);
+  for (const { name, acceptedAnswer } of faq.mainEntity) {
+    assert.ok(html.includes(`data-es="${name}"`), name);
+    assert.ok(html.includes(`data-es="${acceptedAnswer.text}"`), name);
+  }
+});
+
+test('project pages describe the case in schema without dates or invented claims', async () => {
+  for (const { slug, name, url } of projects.filter(({ status }) => status === 'published')) {
+    const html = await read(`public/proyectos/${slug}/index.html`);
+    const work = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(([, block]) => JSON.parse(block)['@graph']).find((node) => node['@type'] === 'CreativeWork');
+    assert.equal(work.workExample.url, url, slug);
+    assert.deepEqual(work.creator, { '@id': `${origin}/#org` }, slug);
+    assert.match(work.image, new RegExp(`^${origin}/media/projects/`), slug);
+    assert.doesNotMatch(JSON.stringify(work), /aggregateRating|review|sameAs/, slug);
+  }
+});
