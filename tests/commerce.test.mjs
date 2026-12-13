@@ -64,7 +64,7 @@ async function withServices(services, fn) {
   const previousFetch = globalThis.fetch;
   const previousNow = Date.now;
   const previousEnv = Object.fromEntries(['SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'MERCADO_PAGO_ACCESS_TOKEN', 'MERCADO_PAGO_WEBHOOK_SECRET', 'RESEND_API_KEY', 'ORKESTA_EMAIL_FROM', 'ORKESTA_CHECKOUT_ENABLED', 'CRON_SECRET', 'VERCEL_ENV', 'VERCEL_URL'].map((key) => [key, process.env[key]]));
-  Object.assign(process.env, { SUPABASE_URL: 'https://db.example.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_test', MERCADO_PAGO_ACCESS_TOKEN: 'mp-token', MERCADO_PAGO_WEBHOOK_SECRET: 'webhook-secret', RESEND_API_KEY: 'mail-token', ORKESTA_EMAIL_FROM: 'Orkesta <avisos@orkestalo.com>', ORKESTA_CHECKOUT_ENABLED: '1', CRON_SECRET: 'cron-secret', VERCEL_ENV: 'production', VERCEL_URL: 'orkestalo-production.vercel.app' });
+  Object.assign(process.env, { SUPABASE_URL: 'https://db.example.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_test', MERCADO_PAGO_ACCESS_TOKEN: 'mp-token', MERCADO_PAGO_WEBHOOK_SECRET: 'webhook-secret', RESEND_API_KEY: 'mail-token', ORKESTA_EMAIL_FROM: 'Orkestalo <avisos@orkestalo.com>', ORKESTA_CHECKOUT_ENABLED: '1', CRON_SECRET: 'cron-secret', VERCEL_ENV: 'production', VERCEL_URL: 'orkestalo-production.vercel.app' });
   globalThis.fetch = services.fetch;
   Date.now = () => CAMPAIGN_START + 60_000;
   try { await fn(); } finally {

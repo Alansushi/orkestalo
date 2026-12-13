@@ -18,7 +18,7 @@ try {
     assert.equal(await page.locator('.bf-art picture img').isVisible(), true);
     assert.match(await page.locator('.bf-art picture img').getAttribute('alt'), /BFINMP/);
     assert.equal(await page.locator('.bf-registration img').isVisible(), true);
-    assert.match(await page.locator('.bf-registration img').getAttribute('alt'), /Código QR del registro de Orkesta/);
+    assert.match(await page.locator('.bf-registration img').getAttribute('alt'), /Código QR del registro de Orkestalo/);
     await page.locator('.bf-registration img').scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('.bf-registration img').complete && document.querySelector('.bf-registration img').naturalWidth === 480);
     assert.equal(await page.locator('.bf-art picture img').evaluate((img) => img.naturalWidth), width < 600 ? 600 : 1200);

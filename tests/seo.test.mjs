@@ -6,7 +6,7 @@ import { projects, services } from '../src/rebrand/data.mjs';
 const origin = 'https://www.orkestalo.com';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const routePaths = ['/', '/proyectos/', '/contacto/', '/aviso-de-privacidad/',
-  ...projects.map(({ slug }) => `/proyectos/${slug}/`),
+  ...projects.filter(({ status }) => status === 'published').map(({ slug }) => `/proyectos/${slug}/`),
   ...services.map(({ slug }) => `/servicios/${slug}/`)];
 const htmlPath = (route) => route === '/' ? 'public/index.html' : `public${route}index.html`;
 

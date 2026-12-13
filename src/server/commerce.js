@@ -112,7 +112,7 @@ export function mercadoOrderPayload(order) {
   return {
     type: 'online', processing_mode: 'manual', capture_mode: 'automatic_async',
     total_amount: `${AMOUNT_MXN}.00`, external_reference: order.folio,
-    description: 'Sitio web Orkesta Buen Fin 2026',
+    description: 'Sitio web Orkestalo Buen Fin 2026',
     payer: { email: order.email },
     items: [{ title: 'Sitio web de una página, hasta cinco secciones', quantity: 1, unit_price: `${AMOUNT_MXN}.00` }],
     config: { online: { success_url: resultUrl, failure_url: resultUrl, pending_url: resultUrl, auto_return: 'all' } },

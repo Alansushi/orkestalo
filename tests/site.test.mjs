@@ -6,9 +6,24 @@ import { projects, services } from '../src/rebrand/data.mjs';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const productionPages = [
   'index.html', 'proyectos/index.html', 'contacto/index.html', 'aviso-de-privacidad/index.html',
-  ...projects.map(({ slug }) => `proyectos/${slug}/index.html`),
+  ...projects.filter(({ status }) => status === 'published').map(({ slug }) => `proyectos/${slug}/index.html`),
   ...services.map(({ slug }) => `servicios/${slug}/index.html`),
 ];
+
+test('public pages and brand assets consistently present Orkestalo', async () => {
+  for (const route of productionPages) {
+    const html = await read(`public/${route}`);
+    assert.doesNotMatch(html, /\bOrkesta\b|\bORKESTA\b/, route);
+    assert.match(html, /<title>[^<]+\| Orkestalo<\/title>/, route);
+    assert.match(html, /"name":"Orkestalo"/, route);
+    assert.match(html, /alt="Orkestalo"/, route);
+    assert.match(html, /<footer[^>]*>[\s\S]*?logo-orkesta-inverse\.svg/, route);
+  }
+  for (const asset of ['logo-orkesta.svg', 'logo-orkesta-inverse.svg', 'media/orkesta-2/assets/brand/orkesta-lockup-horizontal-propuesta.svg', 'media/orkesta-2/assets/brand/orkesta-lockup-negativo.svg', 'media/orkesta-2/assets/social/orkesta-open-graph.svg']) {
+    assert.match(await read(asset), />ORKESTALO<\/text>/, asset);
+  }
+  assert.match(await read('public/llms.txt'), /^# Orkestalo/m);
+});
 
 test('privacy notice and forms separate optional proposals from project messages', async () => {
   const [notice, contact, purchase] = await Promise.all([
@@ -26,7 +41,7 @@ test('privacy notice and forms separate optional proposals from project messages
   assert.match(purchase, /name="marketingConsent" type="checkbox"/);
   assert.doesNotMatch(contact + purchase, /name="marketingConsent" type="checkbox"[^>]*required|name="marketingConsent" type="checkbox"[^>]*checked/);
   for (const page of [notice, contact, purchase]) {
-    assert.match(page, /© Orkesta/);
+    assert.match(page, /© Orkestalo/);
     assert.doesNotMatch(page, /Todos los derechos reservados/);
   }
 });
