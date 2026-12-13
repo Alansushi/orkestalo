@@ -31,6 +31,16 @@ test('manually entered ChatGPT insights are separate and escaped in HTML', () =>
   assert.match(anaReportText(example, payments, insights), /Datos transcritos manualmente/);
 });
 
+test('Ana email uses the shared report shell and escapes dynamic labels', () => {
+  const html = anaReportHtml({ ...example, period: { ...period, label: '<semana>' }, sites: [{ ...example.sites[0], sources: [{ source: '<origen>', visits: 2 }] }], quality: [{ provider: '<proveedor>', detail: '<detalle>' }] }, payments);
+  assert.match(html, /Space Grotesk/);
+  assert.match(html, /#dbff77/);
+  assert.match(html, /<table role="presentation"/);
+  for (const value of ['semana', 'origen', 'proveedor', 'detalle']) assert.match(html, new RegExp(`&lt;${value}&gt;`));
+  assert.doesNotMatch(html, /<(semana|origen|proveedor|detalle)>/);
+  assert.match(html, /Cobros de pacientes en Mercado Pago[\s\S]*Actividad del sitio[\s\S]*Calidad de datos/);
+});
+
 test('preview stays unready when Ana has no registered site and labels missing visit data', async () => {
   assert.deepEqual(await prepareAnaReport(new Date('2026-12-07T15:00:00Z'), { load: async () => null }), { ready: false, reason: 'site_inactive_or_missing' });
   const missing = await prepareAnaReport(new Date('2026-12-07T15:00:00Z'), { loadPayments: async () => payments, load: async () => ({ ...example, sites: [{ ...example.sites[0], status: 'sin datos' }] }) });
@@ -92,7 +102,7 @@ test('POC mail can only go to Orkestalo and uses a separate idempotency key', as
     });
     assert.deepEqual(result, { sent: true, period: '2026-11-30', messageId: 'mail_test' });
     assert.deepEqual(JSON.parse(sent.body).to, ['info@orkestalo.com']);
-    assert.equal(sent.headers['Idempotency-Key'], 'measurement-ana-poc-2026-11-30');
+    assert.equal(sent.headers['Idempotency-Key'], 'measurement-ana-poc-template-v2-2026-11-30');
     assert.match(JSON.parse(sent.body).subject, /^\[POC\]/);
   } finally {
     if (old.key === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = old.key;
