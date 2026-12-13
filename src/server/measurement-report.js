@@ -1,4 +1,5 @@
 import { db } from './commerce.js';
+import { bodyFont, displayFont, escapeHtml, number, metricCell, emailDocument } from './measurement-email-template.js';
 
 const REPORT_TIME_ZONE = 'America/Mexico_City';
 const DAY = 86400000;
@@ -35,8 +36,6 @@ export function weeklyPeriod(now = new Date()) {
 
 const count = value => Number(value) || 0;
 const total = (rows, key) => rows.reduce((sum, row) => sum + count(row[key]), 0);
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
-const number = value => new Intl.NumberFormat('es-MX').format(value);
 const percent = (current, previous) => previous > 0 ? Math.round((current - previous) / previous * 100) : null;
 const change = value => value === null ? 'Sin base comparable' : `${value > 0 ? '+' : ''}${value} % vs. semana anterior`;
 
@@ -105,9 +104,6 @@ export function weeklyReportText(report) {
 
 export function weeklyReportHtml(report) {
   const { period, summary, sites, quality } = report;
-  const displayFont = "'Space Grotesk',Arial,Helvetica,sans-serif";
-  const bodyFont = "'DM Sans',Arial,Helvetica,sans-serif";
-  const metric = (label, value, background = '#ffffff') => `<td width="50%" valign="top" style="padding:18px 16px;background:${background};border:1px solid #d8d7d1;color:#17181c;"><span style="font:600 12px/1.4 ${bodyFont};color:#414149;">${escapeHtml(label)}</span><br><strong style="display:block;margin-top:7px;font:700 32px/1 ${displayFont};letter-spacing:-1px;">${number(value)}</strong></td>`;
   const verified = [
     ['Reservas', summary.bookings],
     ['Pagos aprobados', summary.approvedPayments],
@@ -126,7 +122,14 @@ export function weeklyReportHtml(report) {
   const qualityRows = quality.length
     ? quality.map(item => `<p style="margin:0 0 8px;font:13px/1.5 ${bodyFont};">${escapeHtml(item.site)} · <strong>${escapeHtml(item.provider)}</strong>: ${escapeHtml(item.detail)}</p>`).join('')
     : `<p style="margin:0;font:13px/1.5 ${bodyFont};">Sin incidencias registradas.</p>`;
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>@font-face{font-family:'Space Grotesk';src:url('https://www.orkestalo.com/media/fonts/space-grotesk-700.ttf')}@font-face{font-family:'DM Sans';src:url('https://www.orkestalo.com/media/fonts/dm-sans-400.ttf')}</style></head><body style="margin:0;background:#f7f6f2;color:#17181c;font-family:${bodyFont};"><span style="display:none!important;visibility:hidden;max-height:0;overflow:hidden;">Visitas, contactos y resultados verificados de ${escapeHtml(period.label)}.</span><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f6f2;"><tr><td align="center" style="padding:20px 8px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;"><tr><td style="padding:18px 24px;border-bottom:1px solid #d8d7d1;"><strong style="font:700 19px/1 ${displayFont};letter-spacing:-1px;color:#17181c;">orkéstalo<span style="color:#555cff;">.</span></strong><span style="float:right;font:12px/1.3 ${bodyFont};color:#595960;">Medición semanal</span></td></tr><tr><td style="padding:26px 24px 28px;background:#17181c;color:#ffffff;border-top:5px solid #dbff77;"><h1 style="margin:0 0 8px;font:700 31px/1.08 ${displayFont};letter-spacing:-1px;">${escapeHtml(period.label)}<br>en números.</h1><p style="margin:0;font:13px/1.5 ${bodyFont};color:#e3e2dd;">Una lectura de lo que pasó en los sitios.</p></td></tr><tr><td style="padding:22px 24px 10px;"><h2 style="margin:0 0 13px;font:700 19px/1.2 ${displayFont};">Alcance y contacto</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>${metric('Visitas',summary.visits,'#dbff77')}${metric('Clics de contacto',summary.contactClicks)}</tr><tr>${metric('Formularios enviados',summary.formSubmits)}${metric('Borradores CAMI',summary.camiDrafts)}</tr></table></td></tr><tr><td style="padding:12px 24px 26px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#d9d5ff;color:#17181c;"><tr><td colspan="3" style="padding:16px 16px 2px;font:700 17px/1.2 ${displayFont};">Resultados verificados</td></tr><tr>${verified}</tr></table></td></tr><tr><td style="padding:0 24px 12px;"><h2 style="margin:0;font:700 21px/1.2 ${displayFont};">Sitio por sitio</h2></td></tr>${cards}<tr><td style="padding:8px 24px 24px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f6f2;border-left:4px solid #555cff;"><tr><td style="padding:16px 18px;"><h2 style="margin:0 0 10px;font:700 16px/1.2 ${displayFont};">Calidad de datos</h2>${qualityRows}</td></tr></table><p style="margin:18px 0 0;font:11px/1.5 ${bodyFont};color:#595960;">Los clics muestran intención de contacto; no confirman mensajes, solicitudes ni citas.</p></td></tr><tr><td style="padding:15px 24px;background:#17181c;color:#ffffff;font:11px/1.4 ${bodyFont};">Orkéstalo · Medición con contexto</td></tr></table></td></tr></table></body></html>`;
+  return emailDocument({
+    preheader: `Visitas, contactos y resultados verificados de ${period.label}.`,
+    label: 'Medición semanal',
+    title: `${period.label} en números.`,
+    subtitle: 'Una lectura de lo que pasó en los sitios.',
+    content: `<tr><td style="padding:22px 24px 10px;"><h2 style="margin:0 0 13px;font:700 19px/1.2 ${displayFont};">Alcance y contacto</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>${metricCell('Visitas',summary.visits,{ background: '#dbff77' })}${metricCell('Clics de contacto',summary.contactClicks)}</tr><tr>${metricCell('Formularios enviados',summary.formSubmits)}${metricCell('Borradores CAMI',summary.camiDrafts)}</tr></table></td></tr><tr><td style="padding:12px 24px 26px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#d9d5ff;color:#17181c;"><tr><td colspan="3" style="padding:16px 16px 2px;font:700 17px/1.2 ${displayFont};">Resultados verificados</td></tr><tr>${verified}</tr></table></td></tr><tr><td style="padding:0 24px 12px;"><h2 style="margin:0;font:700 21px/1.2 ${displayFont};">Sitio por sitio</h2></td></tr>${cards}<tr><td style="padding:8px 24px 24px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f6f2;border-left:4px solid #555cff;"><tr><td style="padding:16px 18px;"><h2 style="margin:0 0 10px;font:700 16px/1.2 ${displayFont};">Calidad de datos</h2>${qualityRows}</td></tr></table><p style="margin:18px 0 0;font:11px/1.5 ${bodyFont};color:#595960;">Los clics muestran intención de contacto; no confirman mensajes, solicitudes ni citas.</p></td></tr>`,
+    footer: 'Orkéstalo · Medición con contexto',
+  });
 }
 
 async function allRows(table, query) {
