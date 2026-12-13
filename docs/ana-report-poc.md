@@ -9,3 +9,7 @@ Los cobros reales proceden de la API de Mercado Pago asociada al sitio de Ana. L
 Para probarlo con datos reales, ejecutarlo en un entorno autorizado que tenga acceso de solo servidor a `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RESEND_API_KEY` y `ORKESTA_EMAIL_FROM`. Las variables de producción marcadas como Secret no se pueden extraer mediante `vercel env run`; no copiarlas al equipo ni al repositorio. Antes de cualquier envío externo, comparar las cifras de una semana con el panel de medición y Mercado Pago, confirmar el destinatario y revisar el texto con la doctora.
 
 `Businesses in ChatGPT` admite una sección opcional con menciones, clics y temas transcritos manualmente del perfil verificado. Se muestra con su propio periodo y una nota de procedencia. No se obtiene por API ni se mezcla con las visitas o fuentes del sitio. Omitir la sección hasta contar con datos del perfil de Ana.
+
+## Activación inicial
+
+La primera revisión se programó para el 13 de diciembre de 2026, únicamente a `info@orkestalo.com`. Al cambiar `MEASUREMENT_ANA_POC_INITIAL_DATE` en Vercel, hace falta un nuevo despliegue generado por la integración Git para que la función reciba el valor actualizado. La invocación manual de `measurement-maintenance` después de ese despliegue permite verificar el envío sin esperar a la siguiente ejecución diaria. La clave de idempotencia evita que repetir la invocación genere otro correo para la misma semana.
