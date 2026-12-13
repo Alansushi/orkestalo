@@ -1,4 +1,4 @@
-# Orkesta
+# Orkestalo
 
 > Estudio de soluciones y experiencias digitales. Diseñamos sitios web y experiencias interactivas, creamos contenido visual para su lanzamiento y desarrollamos automatizaciones.
 
