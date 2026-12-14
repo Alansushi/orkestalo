@@ -28,11 +28,13 @@ test('no public HTML contains inline executable scripts or inline event handlers
   }
 });
 
-test('CSP stays report-only and allows only same-origin scripts plus the Supabase auth host', async () => {
+test('CSP is enforced (not report-only) and allows only same-origin scripts plus the Supabase auth host', async () => {
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   const headers = config.headers.find(({ source }) => source === '/(.*)').headers;
-  assert.equal(headers.some(({ key }) => key === 'Content-Security-Policy'), false);
-  const csp = headers.find(({ key }) => key === 'Content-Security-Policy-Report-Only').value;
+  assert.equal(headers.some(({ key }) => key.toLowerCase() === 'content-security-policy-report-only'), false);
+  const csp = headers.find(({ key }) => key === 'Content-Security-Policy')?.value;
+  assert.ok(csp, 'Content-Security-Policy header is missing');
+  assert.match(csp, /frame-ancestors 'none'/);
   assert.match(csp, /script-src 'self'(;|$)/);
   assert.match(csp, /connect-src 'self' https:\/\/[a-z0-9]+\.supabase\.co;/);
   assert.doesNotMatch(csp, /script-src[^;]*unsafe/);

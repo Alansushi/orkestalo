@@ -51,7 +51,7 @@ test('service detail schema matches Spanish content present without JavaScript',
   }
 });
 
-test('security headers are declared for every route and CSP starts in report-only mode', async () => {
+test('security headers are declared for every route and CSP is enforced', async () => {
   const config = JSON.parse(await read('vercel.json'));
   const rule = config.headers.find(({ source }) => source === '/(.*)');
   const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key.toLowerCase(), value]));
@@ -59,5 +59,6 @@ test('security headers are declared for every route and CSP starts in report-onl
   assert.equal(headers['x-frame-options'], 'DENY');
   assert.match(headers['referrer-policy'], /strict-origin/);
   assert.match(headers['permissions-policy'], /camera=\(\)/);
-  assert.match(headers['content-security-policy-report-only'], /default-src 'self'.*frame-ancestors 'none'/);
+  assert.equal(headers['content-security-policy-report-only'], undefined);
+  assert.match(headers['content-security-policy'], /default-src 'self'.*frame-ancestors 'none'/);
 });
