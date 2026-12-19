@@ -10,7 +10,7 @@ test('executive report compares only comparable sites and separates CAMI drafts 
   const sources = [{site_id:'ana',source:'google',visits:7},{site_id:'ana',source:'google',visits:5},{site_id:'ana',source:'directo',visits:8},{site_id:'cami',source:'directo',visits:10}];
   const funnel = [{site_id:'ana',event:'booking_created',key:'one'},{site_id:'ana',event:'payment_approved',key:'two'},{site_id:'ana',event:'appointment_confirmed',key:'three'}];
   const report = buildWeeklyReport(period,sites,daily,previous,sources,funnel,[]);
-  assert.deepEqual(report.summary, {visits:30,contactClicks:7,formSubmits:2,camiDrafts:2,bookings:1,approvedPayments:1,confirmedAppointments:1});
+  assert.deepEqual(report.summary, {visits:30,contactClicks:7,formSubmits:2,camiDrafts:2,bookings:1,approvedPayments:1,confirmedAppointments:1,agendaClicks:0});
   assert.equal(report.sites[0].comparison.visits, 100);
   assert.equal(report.sites[0].comparison.contactClicks, 100);
   assert.equal(report.sites[0].comparison.formSubmits, 100);
@@ -24,9 +24,12 @@ test('executive report compares only comparable sites and separates CAMI drafts 
   const html = weeklyReportHtml(report);
   assert.match(html, /New &lt;Site&gt;/);
   assert.doesNotMatch(html, /New <Site>/);
-  assert.match(html, /google/);
+  assert.match(html, /Google/);
   assert.match(html, /100 %/);
-  assert.match(html, /<strong>4<\/strong> clics para abrir un canal/);
+  assert.match(html, /0 Agendar · 4 canal/);
+  assert.match(html, /Semáforo de la cartera/);
+  assert.match(html, /Visitas por semana/);
+  assert.match(html, /Acciones para esta semana/);
   assert.match(html, /\+100 % vs\. semana anterior/);
   assert.match(html, /#dbff77/);
   assert.match(html, /#17181c/);

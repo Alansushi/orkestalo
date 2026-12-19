@@ -51,3 +51,13 @@ Cambios que hacen que los reportes por cliente sean confiables. La migración `2
 - **Conversiones sin atribución (desactivado por defecto).** Hoy el servidor descarta un pago o cita si la reserva no vino de una visita con analítica aceptada. Con `MEASUREMENT_COUNT_UNATTRIBUTED=1` se guarda también el total real, con la clave HMAC y la fecha, sin atribuirlo a una visita. Es una decisión de privacidad de cada cliente: activarla solo tras revisarla.
 
 Pendiente fuera del código: configurar `GOOGLE_PERFORMANCE_API_KEY` en el proyecto `orkestalo` de Vercel. Sin ella PageSpeed responde HTTP 429 y CrUX «Sin clave API», y los reportes no tienen datos de rendimiento.
+
+## Reporte semanal con lecturas y acciones (diciembre de 2026)
+
+El reporte del lunes agrega, por sitio, gráficas hechas con tablas (compatibles con Gmail, Apple Mail y Outlook), un embudo de 4 semanas, fuentes, ubicación de los clics, lecturas y hasta tres acciones. Las reglas están en `src/server/measurement-insights.js`; cada una nombra el dato que la dispara. Las gráficas están en `src/server/measurement-email-charts.js`.
+
+- **Industria por sitio.** `industryFor(slug)` asigna consultorio, industrial o estudio. Las acciones cambian por industria. Un sitio nuevo cae en `general` hasta agregarlo al mapa.
+- **Historial.** Se leen 8 semanas de `measurement_event_daily`, `measurement_device_daily` (clics en Agendar) y `measurement_conversions`. Las semanas anteriores al arranque de la medición se omiten. Si una consulta de historial falla, el reporte sale con lo esencial.
+- **Clics en Agendar.** Antes no aparecían en el reporte; ahora cuentan como intención junto con WhatsApp y teléfono.
+- **Avisos internos.** Las lecturas y acciones con `audience: 'internal'` (por ejemplo, colector sin datos 7 días) se muestran solo en el reporte interno.
+- **Reporte por dueño.** `siteReport(report, slug)` devuelve asunto, texto y HTML de un solo sitio sin avisos internos. Aún no se envía a nadie: antes de distribuirlo, validar una semana de cifras con cada dueño y confirmar destinatario.
